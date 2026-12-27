@@ -664,10 +664,13 @@ export class HudManager {
     const wheel = this.elVirtualWheel;
     if (!wheel) return;
     let dragging = false;
-    let startX = 0;
+    let startCoord = 0;
 
-    const updateAngle = (dx) => {
-      const normalized = Math.max(-1, Math.min(1, -dx / 55)); // Drag left -> +1 steer left!
+    const getSteerAxis = (e) =>
+      document.documentElement.classList.contains('is-rotated-landscape') ? e.clientY : e.clientX;
+
+    const updateAngle = (delta) => {
+      const normalized = Math.max(-1, Math.min(1, -delta / 55)); // Drag left -> +1 steer left!
       wheel.style.transform = `rotate(${-normalized * 75}deg)`;
       this.inputManager.setVirtualWheelSteer(normalized);
     };
@@ -675,14 +678,14 @@ export class HudManager {
     wheel.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       dragging = true;
-      startX = e.clientX;
+      startCoord = getSteerAxis(e);
       try { wheel.setPointerCapture(e.pointerId); } catch {}
       wheel.classList.add('is-pressed');
     }, { passive: false });
 
     wheel.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      updateAngle(e.clientX - startX);
+      updateAngle(getSteerAxis(e) - startCoord);
     });
 
     const release = () => {

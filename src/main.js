@@ -119,14 +119,46 @@ function createSkyDome() {
  * Loading Screen, Fullscreen, Advanced Settings (Camera/Steer Sensitivity, Wheel Layout, EN/HI),
  * Firebase Cloud Save & Online Leaderboard, and mobile/PC performance optimization.
  */
+function isMobilePortrait() {
+  const isPortrait = window.innerHeight > window.innerWidth;
+  if (!isPortrait) return false;
+  const isTouch =
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    navigator.maxTouchPoints > 0 ||
+    Math.min(window.innerWidth, window.innerHeight) <= 768;
+  return isTouch;
+}
+
+function getLogicalViewport() {
+  if (document.documentElement.classList.contains('is-rotated-landscape')) {
+    return { w: Math.max(1, window.innerHeight), h: Math.max(1, window.innerWidth) };
+  }
+  return { w: Math.max(1, window.innerWidth), h: Math.max(1, window.innerHeight) };
+}
+
+async function attemptNativeLandscapeLock() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      await screen.orientation.lock('landscape');
+    }
+  } catch {
+    // Silent fallback when browser blocks native orientation lock
+  }
+}
+
 class OffroadGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.hudContainer = document.getElementById('hud-layer');
     this.gameMode = 'menu'; // 'menu' | 'garage' | 'playing' | 'paused'
 
+    // Apply CSS 16:9 Landscape fallback immediately before creating renderer/camera
+    this._applyOrientationClass();
+    attemptNativeLandscapeLock();
+
     updateLoadingScreen(15, 'Initializing 3D renderer...');
 
+    const initVp = getLogicalViewport();
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: true,
@@ -137,7 +169,7 @@ class OffroadGame {
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    this.renderer.setSize(initVp.w, initVp.h, false);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c8d8e0');
@@ -145,7 +177,7 @@ class OffroadGame {
     this.skyDome = createSkyDome();
     this.scene.add(this.skyDome);
 
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 480);
+    this.camera = new THREE.PerspectiveCamera(58, initVp.w / initVp.h, 0.15, 480);
     this._setupLights();
 
     this.soundManager = new SoundManager();
@@ -413,6 +445,26 @@ class OffroadGame {
     window.addEventListener('pointerdown', unlockOnce, { once: true });
     window.addEventListener('keydown', unlockOnce, { once: true });
 
+    // Silently request Fullscreen + native Landscape lock on first tap/click anywhere (no popup/modal)
+    this._autoLandscapeDone = false;
+    this._onFirstGestureLandscape = () => {
+      if (this._autoLandscapeDone) return;
+      this._autoLandscapeDone = true;
+      const enterLandscape = async () => {
+        try {
+          if (!document.fullscreenElement && typeof document.documentElement.requestFullscreen === 'function') {
+            await document.documentElement.requestFullscreen();
+          }
+        } catch {
+          // Silently continue with CSS 90deg fallback if fullscreen is unavailable
+        }
+        await attemptNativeLandscapeLock();
+        this._handleResize();
+      };
+      enterLandscape();
+    };
+    window.addEventListener('pointerdown', this._onFirstGestureLandscape, { capture: true, once: true });
+
     this.clock = new THREE.Clock();
     this._sunOffset = new THREE.Vector3(38, 44, 52);
     this._vehiclePos = new THREE.Vector3();
@@ -421,6 +473,8 @@ class OffroadGame {
 
     this._onResize = () => this._handleResize();
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('orientationchange', this._onResize);
+    document.addEventListener('fullscreenchange', this._onResize);
 
     // Initialize Firebase asynchronously without blocking first paint or offline startup
     this.firebaseManager.init().then(() => {
@@ -434,6 +488,12 @@ class OffroadGame {
     setTimeout(() => dismissLoadingScreen(), 280);
 
     window.__OFFROAD_GAME__ = this;
+  }
+
+  _applyOrientationClass() {
+    const rotate = isMobilePortrait();
+    document.documentElement.classList.toggle('is-rotated-landscape', rotate);
+    return rotate;
   }
 
   applyGraphicsPreset(preset) {
@@ -455,8 +515,9 @@ class OffroadGame {
     this.environmentManager.setGraphicsPreset(preset);
     this.weatherManager.setGraphicsPreset(preset);
     if (this.postProcessing) {
+      const vp = getLogicalViewport();
       this.postProcessing.setGraphicsPreset(preset);
-      this.postProcessing.setSize(window.innerWidth, window.innerHeight, pr);
+      this.postProcessing.setSize(vp.w, vp.h, pr);
     }
     if (this.jeep) this.jeep.setParticleDensity(p.particleDensity);
   }
@@ -509,8 +570,8 @@ class OffroadGame {
   }
 
   _handleResize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    this._applyOrientationClass();
+    const { w, h } = getLogicalViewport();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const p = GRAPHICS_PROFILES[this.activeGraphics] || GRAPHICS_PROFILES.high;
@@ -587,7 +648,11 @@ class OffroadGame {
    */
   dispose() {
     if (this._rafId) cancelAnimationFrame(this._rafId);
-    if (this._onResize) window.removeEventListener('resize', this._onResize);
+    if (this._onResize) {
+      window.removeEventListener('resize', this._onResize);
+      window.removeEventListener('orientationchange', this._onResize);
+      document.removeEventListener('fullscreenchange', this._onResize);
+    }
     if (this.postProcessing) this.postProcessing.dispose();
     if (this.jeep && typeof this.jeep.dispose === 'function') this.jeep.dispose();
     if (this.renderer) this.renderer.dispose();
