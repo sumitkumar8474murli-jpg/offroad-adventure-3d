@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="OFFROAD ADVENTURE 3D — Drive 3 unlockable 4x4 Jeeps across Mountains, Snow Peak, Dense Jungle, River Valley, and Desert Dunes with Cannon-es physics."
+    />
+    <meta name="theme-color" content="#14181c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>OFFROAD ADVENTURE 3D</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a1d20'/%3E%3Cpath d='M12 36h40l-4-12H20z' fill='%23d96c1f'/%3E%3Ccircle cx='21' cy='42' r='8' fill='%232f3439' stroke='%23e59a28' stroke-width='3'/%3E%3Ccircle cx='43' cy='42' r='8' fill='%232f3439' stroke='%23e59a28' stroke-width='3'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="game-root" class="game-root">
+      <!-- Sleek Instant-Paint Loading Screen -->
+      <div id="loading-screen" class="loading-screen" aria-live="polite" aria-label="Loading Offroad Adventure 3D">
+        <div class="loading-card">
+          <div class="loading-eyebrow">OPEN WORLD 4×4</div>
+          <div class="loading-title">OFFROAD ADVENTURE <span>3D</span></div>
+          <div class="loading-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15" id="loading-progressbar">
+            <div id="loading-bar-fill" class="loading-bar-fill" style="width: 15%"></div>
+          </div>
+          <div id="loading-status" class="loading-status">Initializing 3D engine...</div>
+        </div>
+      </div>
+
+      <canvas id="game-canvas" aria-label="Offroad Adventure 3D viewport"></canvas>
+      <div id="hud-layer" class="hud-layer"></div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
