@@ -720,10 +720,6 @@ export class HudManager {
   }
 
   _bindEvents() {
-    const rotateFsBtn = document.getElementById('btn-rotate-fullscreen');
-    if (rotateFsBtn) {
-      rotateFsBtn.addEventListener('click', () => this._toggleFullscreen());
-    }
     this.container.querySelector('#btn-menu-play').addEventListener('click', () => {
       this.soundManager.playChime('click');
       this.openModeModal();
