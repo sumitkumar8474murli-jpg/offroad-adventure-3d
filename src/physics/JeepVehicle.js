@@ -12,6 +12,8 @@ import {
   buildJeepGladiatorMojaveModel,
   buildKawasakiNinjaH2RModel,
 } from '../graphics/VehicleModels.js';
+import { ModelLoader } from '../graphics/ModelLoader.js';
+import { buildCarDriver, buildSportbikeRider } from '../graphics/DriverCharacter.js';
 
 /**
  * Modular 3D Off-Road Jeep built on Cannon-es RaycastVehicle with working
@@ -253,30 +255,63 @@ export class JeepVehicle {
     // Build shared high-poly 64-segment tire + rim geometries once for lean GPU memory
     this.wheelGeos = buildOffRoadWheelGeometries(this.wheelRadius, this.wheelWidth);
 
-    // 1. Mahindra Thar 4x4 (ID: 'trail')
+    // 1. Mahindra Thar 4x4 (ID: 'trail') + Articulated 3D Driver
     this.tharModel = buildMahindraTharModel(
       this.vehicleMatPack.materials,
       sharedLights,
       this.wheelGeos
     );
+    this.tharDriver = buildCarDriver({
+      seatX: 0.42,
+      seatY: 0.32,
+      seatZ: -0.34,
+      wheelX: 0.39,
+      wheelY: 0.68,
+      wheelZ: 0.14,
+      jacketColor: '#2c3e50',
+      capColor: '#d96c1f',
+    });
+    this.tharModel.group.add(this.tharDriver.group);
     this.chassisMesh.add(this.tharModel.group);
 
-    // 2. Jeep Gladiator Mojave (ID: 'crawler')
+    // 2. Jeep Gladiator Mojave (ID: 'crawler') + Articulated 3D Driver
     this.gladiatorModel = buildJeepGladiatorMojaveModel(
       this.vehicleMatPack.materials,
       sharedLights,
       this.wheelGeos
     );
+    this.gladiatorDriver = buildCarDriver({
+      seatX: 0.43,
+      seatY: 0.32,
+      seatZ: -0.2,
+      wheelX: 0.39,
+      wheelY: 0.68,
+      wheelZ: 0.22,
+      jacketColor: '#374151',
+      capColor: '#f97316',
+    });
+    this.gladiatorModel.group.add(this.gladiatorDriver.group);
     this.gladiatorModel.group.visible = false;
     this.chassisMesh.add(this.gladiatorModel.group);
 
-    // 3. Kawasaki Ninja H2R (ID: 'expedition')
+    // 3. Kawasaki Ninja H2R (ID: 'expedition') + Aerodynamic 3D Racing Rider
     this.ninjaModel = buildKawasakiNinjaH2RModel(
       this.vehicleMatPack.materials,
       sharedLights
     );
+    this.ninjaRider = buildSportbikeRider({ accentColor: '#59d400' });
+    this.ninjaModel.leanGroup.add(this.ninjaRider.group);
     this.ninjaModel.group.visible = false;
     this.chassisMesh.add(this.ninjaModel.group);
+
+    // External .glb / .gltf Loader (auto-loads public/models/*.glb if present, else procedural fallback)
+    this.modelLoader = new ModelLoader();
+    this.externalModels = {};
+    this.customGlbModel = null;
+    this.customGlbName = '';
+    this.isCockpitView = false;
+    this._externalWheelSpin = 0;
+    this._preloadExternalModels();
 
     this.steeringWheelPivot = this.tharModel.steeringWheelPivot;
     this.shifterMesh = this.tharModel.shifterMesh;
@@ -404,9 +439,7 @@ export class JeepVehicle {
       this.vehicleBasePhysics = { ...phys };
       this.baseMaxEngineForce = phys.baseEngineForce;
 
-      if (this.tharModel) this.tharModel.group.visible = v.id === 'trail';
-      if (this.gladiatorModel) this.gladiatorModel.group.visible = isMojave;
-      if (this.ninjaModel) this.ninjaModel.group.visible = isBike;
+      this._syncActiveModelVisibility();
 
       // Active steering wheel pivot for Cockpit view animation
       if (this.tharModel && v.id === 'trail') {
@@ -445,12 +478,10 @@ export class JeepVehicle {
         for (const c of this.wheelCalipers) c.material = calMat;
       }
 
-      // Scale & toggle the 4 car wheels/shocks (hidden when riding 2-wheel Ninja H2R!)
+      // Scale & align physics wheels
       const wheelScale = phys.wheelRadius / this.wheelRadius;
       const widthScale = phys.wheelWidth / this.wheelWidth;
       for (let i = 0; i < 4; i++) {
-        this.wheelMeshes[i].visible = !isBike;
-        this.shockMeshes[i].visible = !isBike;
         this.wheelMeshes[i].scale.set(widthScale, wheelScale, wheelScale);
         const wi = this.vehicle.wheelInfos[i];
         wi.radius = phys.wheelRadius;
@@ -495,6 +526,108 @@ export class JeepVehicle {
         wi.rollInfluence = Math.max(0.06, 0.14 - this.stats.rollReduction);
       }
     }
+  }
+
+  /**
+   * Asynchronously checks public/models/vehicles.json and loads real .glb models when present.
+   * Gracefully falls back to the high-detail procedural PBR models if any .glb is absent.
+   */
+  async _preloadExternalModels() {
+    for (const id of ['trail', 'crawler', 'expedition']) {
+      try {
+        const loaded = await this.modelLoader.loadVehicleModel(id);
+        if (loaded?.group) {
+          loaded.group.visible = false;
+          this.chassisMesh.add(loaded.group);
+          this.externalModels[id] = loaded;
+          if (this.vehicleModelId === id && !this.customGlbModel) {
+            this._syncActiveModelVisibility();
+          }
+        }
+      } catch {
+        // Silent graceful fallback to procedural model
+      }
+    }
+  }
+
+  /**
+   * Ensures only the active model (custom .glb > external .glb > procedural PBR) is visible
+   * and toggles the 4 procedural wheel/shock meshes appropriately.
+   */
+  _syncActiveModelVisibility() {
+    const id = this.vehicleModelId;
+    const isBike = id === 'expedition';
+    const hasCustom = Boolean(this.customGlbModel);
+    const extModel = !hasCustom ? this.externalModels[id] : null;
+    const useProcedural = !hasCustom && !extModel;
+
+    if (this.tharModel) this.tharModel.group.visible = useProcedural && id === 'trail';
+    if (this.gladiatorModel) this.gladiatorModel.group.visible = useProcedural && id === 'crawler';
+    if (this.ninjaModel) this.ninjaModel.group.visible = useProcedural && isBike;
+
+    for (const [key, m] of Object.entries(this.externalModels)) {
+      if (m?.group) m.group.visible = Boolean(extModel && key === id);
+    }
+    if (this.customGlbModel?.group) {
+      this.customGlbModel.group.visible = hasCustom;
+    }
+
+    const activeExt = this.customGlbModel || extModel;
+    const hideProceduralWheels = isBike || Boolean(activeExt && activeExt.wheelPivots.length >= 2);
+    for (let i = 0; i < 4; i++) {
+      if (this.wheelMeshes[i]) this.wheelMeshes[i].visible = !hideProceduralWheels;
+      if (this.shockMeshes[i]) this.shockMeshes[i].visible = !hideProceduralWheels;
+    }
+
+    this.setCockpitView(this.isCockpitView);
+  }
+
+  /**
+   * Loads a user-picked local .glb / .gltf File directly from phone/PC storage for live driving.
+   */
+  async loadCustomGlbFile(file) {
+    const isBike = this.vehicleModelId === 'expedition';
+    const prepared = await this.modelLoader.loadCustomFile(file, { isBike });
+    if (!prepared) return { ok: false, reason: 'Could not read .glb file' };
+
+    if (this.customGlbModel) {
+      this.chassisMesh.remove(this.customGlbModel.group);
+      this.modelLoader.disposeModel(this.customGlbModel);
+    }
+
+    this.customGlbModel = prepared;
+    this.customGlbName = file.name;
+    this._externalWheelSpin = 0;
+    this.chassisMesh.add(prepared.group);
+    this._syncActiveModelVisibility();
+
+    return {
+      ok: true,
+      name: file.name,
+      wheelsDetected: prepared.wheelPivots.length,
+    };
+  }
+
+  /**
+   * Removes the active custom .glb model and restores the configured external/procedural vehicle.
+   */
+  clearCustomGlb() {
+    if (!this.customGlbModel) return;
+    this.chassisMesh.remove(this.customGlbModel.group);
+    this.modelLoader.disposeModel(this.customGlbModel);
+    this.customGlbModel = null;
+    this.customGlbName = '';
+    this._syncActiveModelVisibility();
+  }
+
+  /**
+   * Hides the driver/rider head during Cockpit camera mode so the view never clips the helmet.
+   */
+  setCockpitView(isCockpit) {
+    this.isCockpitView = Boolean(isCockpit);
+    if (this.tharDriver) this.tharDriver.setHeadVisible(!this.isCockpitView);
+    if (this.gladiatorDriver) this.gladiatorDriver.setHeadVisible(!this.isCockpitView);
+    if (this.ninjaRider) this.ninjaRider.setHeadVisible(!this.isCockpitView);
   }
 
   /**
@@ -1053,6 +1186,12 @@ export class JeepVehicle {
       const shifterTarget = this.gear === 'R' ? -0.22 : this.gear === 'N' ? 0 : 0.16;
       this.shifterMesh.rotation.x = THREE.MathUtils.lerp(this.shifterMesh.rotation.x, shifterTarget, Math.min(1, dt * 10));
     }
+    if (this.tharDriver && this.tharModel?.group.visible) {
+      this.tharDriver.update(this.steerAngle, dt);
+    }
+    if (this.gladiatorDriver && this.gladiatorModel?.group.visible) {
+      this.gladiatorDriver.update(this.steerAngle, dt);
+    }
     if (isBike && this.ninjaModel) {
       const rEff = 0.36 * 1.22;
       this._motoWheelSpin += (this.forwardSpeed * dt) / rEff;
@@ -1067,6 +1206,20 @@ export class JeepVehicle {
         targetLean,
         Math.min(1, dt * 7.5)
       );
+      if (this.ninjaRider) {
+        this.ninjaRider.update(this.steerAngle, this.ninjaModel.leanGroup.rotation.z, dt);
+      }
+    }
+
+    // Animate auto-detected wheels on loaded external or custom .glb / .gltf models
+    const activeExtModel = this.customGlbModel || this.externalModels?.[this.vehicleModelId];
+    if (activeExtModel && activeExtModel.group.visible && activeExtModel.wheelPivots.length > 0) {
+      for (const wp of activeExtModel.wheelPivots) {
+        if (wp.isFront) {
+          wp.steerPivot.rotation.y = this.steerAngle;
+        }
+        wp.spinPivot.rotation.x += (this.forwardSpeed * dt) / Math.max(0.18, wp.radius);
+      }
     }
 
     // Sync wheels + coil-over suspension struts + spawn dirt/mud/sand/water particles & tire marks
@@ -1190,6 +1343,17 @@ export class JeepVehicle {
    * Releases shared particle, tire-mark, wheel geometry, and PBR texture/material resources.
    */
   dispose() {
+    if (this.tharDriver) this.tharDriver.dispose();
+    if (this.gladiatorDriver) this.gladiatorDriver.dispose();
+    if (this.ninjaRider) this.ninjaRider.dispose();
+    if (this.customGlbModel && this.modelLoader) {
+      this.modelLoader.disposeModel(this.customGlbModel);
+    }
+    if (this.externalModels && this.modelLoader) {
+      for (const m of Object.values(this.externalModels)) {
+        this.modelLoader.disposeModel(m);
+      }
+    }
     if (this.vehicleMatPack) this.vehicleMatPack.dispose();
     if (this.wheelGeos) {
       for (const val of Object.values(this.wheelGeos)) {

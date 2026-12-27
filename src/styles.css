@@ -2345,5 +2345,71 @@ html.is-rotated-landscape .garage-drawer {
   height: auto;
 }
 
+/* Custom .GLB / .GLTF Model Upload Panel in Garage */
+.glb-upload-panel {
+  margin-top: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px dashed rgba(229, 154, 40, 0.42);
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 
+.glb-upload-head strong {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fde68a;
+  letter-spacing: 0.04em;
+}
 
+.glb-upload-head small {
+  display: block;
+  font-size: 0.65rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glb-upload-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.glb-upload-btn {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(229, 154, 40, 0.55);
+  background: rgba(229, 154, 40, 0.16);
+  color: #fef3c7;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.glb-upload-btn:hover {
+  background: rgba(229, 154, 40, 0.28);
+  border-color: var(--accent-amber);
+}
+
+.glb-reset-btn {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.glb-reset-btn:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: rgba(239, 68, 68, 0.6);
+}

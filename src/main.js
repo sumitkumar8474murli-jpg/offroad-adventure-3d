@@ -311,6 +311,7 @@ class OffroadGame {
     const handleCameraCycle = () => {
       this.cameraManager.cycleMode();
       this.hud.setCameraLabel(this.cameraManager.getModeLabel());
+      this.jeep.setCockpitView(this.cameraManager.mode === 'COCKPIT');
     };
     const handleReset = (toSpawn = false) => {
       this.jeep.reset(toSpawn);
@@ -433,6 +434,9 @@ class OffroadGame {
           this.firebaseManager.syncCloudSave(this.garageManager.save, this.playerManager.profile),
         onRefuel: () => this.jeep.refuel(),
         onRepair: () => this.jeep.repair(),
+        onLoadCustomGlb: (file) => this.jeep.loadCustomGlbFile(file),
+        onClearCustomGlb: () => this.jeep.clearCustomGlb(),
+        getCustomGlbName: () => this.jeep.customGlbName,
         onRestartRun: () => {
           const def = this.missionManager.retryCurrentMission();
           launchMission(def);
@@ -530,14 +534,17 @@ class OffroadGame {
       this.inputManager.setDrivingEnabled(true);
       this.cameraManager.setShowroomMode(null);
       this.cameraManager.snapToVehicle(this.jeep);
+      this.jeep.setCockpitView(this.cameraManager.mode === 'COCKPIT');
     } else if (mode === 'paused') {
       this.inputManager.setDrivingEnabled(false);
     } else if (mode === 'garage') {
       this.inputManager.setDrivingEnabled(false);
       this.cameraManager.setShowroomMode('garage');
+      this.jeep.setCockpitView(false);
     } else {
       this.inputManager.setDrivingEnabled(false);
       this.cameraManager.setShowroomMode('menu');
+      this.jeep.setCockpitView(false);
     }
   }
 

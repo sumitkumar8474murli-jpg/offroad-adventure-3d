@@ -1361,6 +1361,7 @@ export class HudManager {
 
     if (this.activeGarageTab === 'vehicles') {
       const renderStat = (label, val) => `<div class="vstat-row"><span>${label}</span><div class="vstat-track"><div class="vstat-fill" style="width:${val}%"></div></div></div>`;
+      const customGlbName = this.callbacks.getCustomGlbName ? this.callbacks.getCustomGlbName() : '';
       this.elGarageContent.innerHTML = `
         <div class="vehicle-list">
           ${VEHICLE_MODELS.map((v) => {
@@ -1383,16 +1384,62 @@ export class HudManager {
             `;
           }).join('')}
         </div>
+
+        <div class="glb-upload-panel">
+          <div class="glb-upload-head">
+            <strong>Custom 3D Model (.GLB / .GLTF)</strong>
+            <small>${customGlbName ? `Active: ${customGlbName}` : 'Auto-detects wheels, scale & clearcoat PBR'}</small>
+          </div>
+          <div class="glb-upload-actions">
+            <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
+            <button id="btn-upload-glb" type="button" class="glb-upload-btn">📦 Load Custom .GLB Model</button>
+            ${customGlbName ? '<button id="btn-reset-glb" type="button" class="glb-reset-btn">Reset</button>' : ''}
+          </div>
+        </div>
       `;
       for (const btn of this.elGarageContent.querySelectorAll('[data-vehicle]')) {
         btn.addEventListener('click', () => {
           const res = this.garageManager.selectOrBuyVehicle(btn.dataset.vehicle);
           if (res.ok) {
             this.soundManager.playChime(res.purchased ? 'upgrade' : 'click');
-            this.showToast(res.purchased ? 'New Jeep unlocked!' : 'Vehicle equipped!');
+            this.showToast(res.purchased ? 'New vehicle unlocked!' : 'Vehicle equipped!');
             this.renderGaragePanel();
             this.syncGarageSummary();
           } else this.showToast(res.reason);
+        });
+      }
+
+      const fileInput = this.elGarageContent.querySelector('#glb-file-input');
+      const uploadBtn = this.elGarageContent.querySelector('#btn-upload-glb');
+      const resetGlbBtn = this.elGarageContent.querySelector('#btn-reset-glb');
+      if (uploadBtn && fileInput) {
+        uploadBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', async () => {
+          const file = fileInput.files?.[0];
+          if (!file || !this.callbacks.onLoadCustomGlb) return;
+          this.showToast('Loading custom 3D model...');
+          try {
+            const res = await this.callbacks.onLoadCustomGlb(file);
+            if (res?.ok) {
+              this.soundManager.playChime('upgrade');
+              this.showToast(`Loaded ${res.name} (${res.wheelsDetected} wheels detected)`);
+              this.renderGaragePanel();
+            } else {
+              this.showToast(res?.reason || 'Failed to load .glb model');
+            }
+          } catch {
+            this.showToast('Invalid .glb / .gltf file');
+          } finally {
+            fileInput.value = '';
+          }
+        });
+      }
+      if (resetGlbBtn && this.callbacks.onClearCustomGlb) {
+        resetGlbBtn.addEventListener('click', () => {
+          this.callbacks.onClearCustomGlb();
+          this.soundManager.playChime('click');
+          this.showToast('Restored default 3D model');
+          this.renderGaragePanel();
         });
       }
     } else if (this.activeGarageTab === 'paint') {
