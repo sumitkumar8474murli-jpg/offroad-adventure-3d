@@ -685,3 +685,445 @@ export function createRainRippleTexture() {
   ctx.stroke();
   return configureTexture(c, { repeatX: 1, repeatY: 1, isColor: true });
 }
+
+/**
+ * Seamless 256x256 diagonal 2x2 twill Carbon Fiber Weave PBR texture set
+ * (map, normalMap, bumpMap, roughnessMap, metalnessMap).
+ */
+export function createCarbonFiberPbrSet(repeatX = 4, repeatY = 4) {
+  const size = 256;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const mC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const mCtx = mC.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const mImg = mCtx.createImageData(size, size);
+  const heights = new Float32Array(size * size);
+
+  const cell = 16; // 16 cells across -> crisp fine weave
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const gx = Math.floor(x / cell);
+      const gy = Math.floor(y / cell);
+      const lx = (x % cell) / cell;
+      const ly = (y % cell) / cell;
+
+      // 2x2 twill weave pattern
+      const twill = ((gx + gy) % 4) < 2;
+      const strandProfile = twill
+        ? Math.sin(ly * Math.PI) * (0.72 + 0.28 * Math.sin(lx * Math.PI))
+        : Math.sin(lx * Math.PI) * (0.72 + 0.28 * Math.sin(ly * Math.PI));
+      const micro = twill ? Math.sin(ly * Math.PI * 10) * 0.05 : Math.sin(lx * Math.PI * 10) * 0.05;
+      const h = THREE.MathUtils.clamp(strandProfile + micro, 0, 1);
+      heights[y * size + x] = h;
+
+      const base = twill ? 20 + h * 36 : 12 + h * 26;
+      const i = (y * size + x) * 4;
+      aImg.data[i] = Math.round(base);
+      aImg.data[i + 1] = Math.round(base + 1);
+      aImg.data[i + 2] = Math.round(base + 3);
+      aImg.data[i + 3] = 255;
+
+      const bump = Math.round(h * 255);
+      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = bump;
+      bImg.data[i + 3] = 255;
+
+      // Glossy clearcoat resin with subtle alternating weave anisotropy
+      const rough = Math.round(twill ? 64 + (1 - h) * 70 : 88 + (1 - h) * 75);
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rough;
+      rImg.data[i + 3] = 255;
+
+      const metal = Math.round(twill ? 165 : 130);
+      mImg.data[i] = mImg.data[i + 1] = mImg.data[i + 2] = metal;
+      mImg.data[i + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  mCtx.putImageData(mImg, 0, 0);
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    metalnessMap: configureTexture(mC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.8, repeatX, repeatY),
+  };
+}
+
+/**
+ * High-res 512x512 deep mud-terrain off-road tire tread & sidewall PBR texture set.
+ */
+export function createOffRoadTirePbrSet() {
+  const w = 512;
+  const h = 512;
+  const aC = makeCanvas(w);
+  const bC = makeCanvas(w);
+  const rC = makeCanvas(w);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+
+  // Deep vulcanized rubber channels
+  aCtx.fillStyle = '#0e0f11';
+  aCtx.fillRect(0, 0, w, h);
+  bCtx.fillStyle = '#141414';
+  bCtx.fillRect(0, 0, w, h);
+  rCtx.fillStyle = '#ececec';
+  rCtx.fillRect(0, 0, w, h);
+
+  const rows = 16;
+  const rowH = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH;
+    const alt = r % 2 === 0 ? 0 : rowH * 0.42;
+
+    // Aggressive shoulder blocks + siping grooves
+    const drawBlock = (x, yy, bw, bh, tone, bump) => {
+      aCtx.fillStyle = tone;
+      bCtx.fillStyle = bump;
+      rCtx.fillStyle = '#b4b4b4';
+      const wrapY = ((yy % h) + h) % h;
+      aCtx.fillRect(x, wrapY, bw, bh);
+      bCtx.fillRect(x, wrapY, bw, bh);
+      rCtx.fillRect(x, wrapY, bw, bh);
+      // Sipe micro-slit across rubber block
+      aCtx.fillStyle = '#121316';
+      bCtx.fillStyle = '#383838';
+      aCtx.fillRect(x + 6, wrapY + bh * 0.5, bw - 12, 2.5);
+      bCtx.fillRect(x + 6, wrapY + bh * 0.5, bw - 12, 2.5);
+    };
+
+    // Left & right staggered shoulder lugs
+    drawBlock(14, y + alt, 102, rowH * 0.62, '#24262b', '#f2f2f2');
+    drawBlock(w - 116, y + (rowH * 0.42 - alt), 102, rowH * 0.62, '#24262b', '#f2f2f2');
+
+    // Center interlocking chevron lugs
+    drawBlock(136, y + 3, 98, rowH * 0.56, '#2a2d33', '#e6e6e6');
+    drawBlock(278, y + rowH * 0.36, 98, rowH * 0.56, '#2a2d33', '#e6e6e6');
+
+    // Subtle trail dust inside deep recesses
+    aCtx.fillStyle = 'rgba(116, 92, 62, 0.14)';
+    aCtx.fillRect(0, y + rowH * 0.72, w, 4);
+  }
+
+  // Build normal map from bump canvas
+  const bData = bCtx.getImageData(0, 0, w, h).data;
+  const heights = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) heights[i] = bData[i * 4] / 255;
+
+  return {
+    map: configureTexture(aC, { repeatX: 1, repeatY: 1, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX: 1, repeatY: 1, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX: 1, repeatY: 1, isColor: false }),
+    normalMap: heightToNormalTexture(heights, w, 3.8, 1, 1),
+  };
+}
+
+/**
+ * Sleek grooved racing semi-slick tire PBR texture set for Kawasaki Ninja H2R.
+ */
+export function createSportTirePbrSet() {
+  const size = 256;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+
+  // Smooth high-grip racing compound rubber
+  aCtx.fillStyle = '#18191d';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#d4d4d4';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#a4a4a4';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Subtle diagonal sport water-evacuation grooves
+  aCtx.strokeStyle = '#090a0c';
+  bCtx.strokeStyle = '#202020';
+  rCtx.strokeStyle = '#ececec';
+  aCtx.lineWidth = bCtx.lineWidth = rCtx.lineWidth = 6;
+  for (let i = 0; i < 8; i++) {
+    const y = (i / 8) * size;
+    aCtx.beginPath();
+    aCtx.moveTo(size * 0.44, y);
+    aCtx.quadraticCurveTo(size * 0.25, y + 14, size * 0.08, y + 26);
+    aCtx.moveTo(size * 0.56, y + 16);
+    aCtx.quadraticCurveTo(size * 0.75, y + 30, size * 0.92, y + 42);
+    aCtx.stroke();
+
+    bCtx.beginPath();
+    bCtx.moveTo(size * 0.44, y);
+    bCtx.quadraticCurveTo(size * 0.25, y + 14, size * 0.08, y + 26);
+    bCtx.moveTo(size * 0.56, y + 16);
+    bCtx.quadraticCurveTo(size * 0.75, y + 30, size * 0.92, y + 42);
+    bCtx.stroke();
+
+    rCtx.beginPath();
+    rCtx.moveTo(size * 0.44, y);
+    rCtx.quadraticCurveTo(size * 0.25, y + 14, size * 0.08, y + 26);
+    rCtx.moveTo(size * 0.56, y + 16);
+    rCtx.quadraticCurveTo(size * 0.75, y + 30, size * 0.92, y + 42);
+    rCtx.stroke();
+  }
+
+  // Slight centerline wear sheen strip
+  aCtx.fillStyle = 'rgba(255,255,255,0.04)';
+  aCtx.fillRect(size * 0.46, 0, size * 0.08, size);
+
+  const bData = bCtx.getImageData(0, 0, size, size).data;
+  const heights = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) heights[i] = bData[i * 4] / 255;
+
+  return {
+    map: configureTexture(aC, { repeatX: 1, repeatY: 1, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX: 1, repeatY: 1, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX: 1, repeatY: 1, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.5, 1, 1),
+  };
+}
+
+/**
+ * Brushed metal & raised diamond-plate tread PBR texture set
+ * for Gladiator ribbed bed liner and Thar side footsteps.
+ */
+export function createDiamondPlatePbrSet(repeatX = 3, repeatY = 3, dark = false) {
+  const size = 256;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const mC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const mCtx = mC.getContext('2d');
+
+  aCtx.fillStyle = dark ? '#20242a' : '#8b939d';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#484848';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = dark ? '#a8a8a8' : '#7a7a7a';
+  rCtx.fillRect(0, 0, size, size);
+  mCtx.fillStyle = dark ? '#7a7a7a' : '#e6e6e6';
+  mCtx.fillRect(0, 0, size, size);
+
+  // Horizontal brushed aluminum grain lines
+  for (let y = 0; y < size; y += 2) {
+    const shade = (hash2d(y, 1, 333) - 0.5) * 18;
+    aCtx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade / 240})` : `rgba(0,0,0,${-shade / 240})`;
+    aCtx.fillRect(0, y, size, 1.5);
+  }
+
+  // Alternating raised 45deg diamond-plate lugs
+  const step = 32;
+  for (let gy = 0; gy < size / step; gy++) {
+    for (let gx = 0; gx < size / step; gx++) {
+      const cx = gx * step + step * 0.5;
+      const cy = gy * step + step * 0.5;
+      const angle = (gx + gy) % 2 === 0 ? Math.PI / 4 : -Math.PI / 4;
+
+      const drawLug = (ctx, color) => {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 10, 3.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawLug(aCtx, dark ? '#383e47' : '#c6ced8');
+      drawLug(bCtx, '#efefef');
+      drawLug(rCtx, dark ? '#787878' : '#404040');
+      drawLug(mCtx, dark ? '#a8a8a8' : '#ffffff');
+    }
+  }
+
+  const bData = bCtx.getImageData(0, 0, size, size).data;
+  const heights = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) heights[i] = bData[i * 4] / 255;
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    metalnessMap: configureTexture(mC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 3.0, repeatX, repeatY),
+  };
+}
+
+/**
+ * Stitched perforated dark leather PBR texture set for seats visible through glass windshields.
+ */
+export function createPerforatedLeatherPbrSet(repeatX = 2, repeatY = 2) {
+  const size = 256;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+
+  aCtx.fillStyle = '#24201f';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#d8d8d8';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#a8a8a8';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Subtle leather grain speckles
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const n = hash2d(x, y, 709);
+      const a = Math.round(n * 18);
+      aCtx.fillStyle = `rgba(255,245,235,${a / 255})`;
+      aCtx.fillRect(x, y, 2, 2);
+    }
+  }
+
+  // Perforated pinhole grid
+  for (let y = 8; y < size; y += 14) {
+    const shift = ((y / 14) % 2) * 7;
+    for (let x = 8; x < size; x += 14) {
+      aCtx.fillStyle = '#0c0b0b';
+      aCtx.beginPath();
+      aCtx.arc((x + shift) % size, y, 2.2, 0, Math.PI * 2);
+      aCtx.fill();
+      bCtx.fillStyle = '#1f1f1f';
+      bCtx.beginPath();
+      bCtx.arc((x + shift) % size, y, 2.4, 0, Math.PI * 2);
+      bCtx.fill();
+      rCtx.fillStyle = '#ececec';
+      rCtx.beginPath();
+      rCtx.arc((x + shift) % size, y, 2.2, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+  }
+
+  // Diamond contrast accent stitching
+  aCtx.strokeStyle = 'rgba(217, 108, 31, 0.58)';
+  aCtx.lineWidth = 2;
+  aCtx.setLineDash([6, 4]);
+  for (let d = -size; d < size * 2; d += 64) {
+    aCtx.beginPath();
+    aCtx.moveTo(d, 0);
+    aCtx.lineTo(d + size, size);
+    aCtx.moveTo(d + size, 0);
+    aCtx.lineTo(d, size);
+    aCtx.stroke();
+  }
+  aCtx.setLineDash([]);
+
+  const bData = bCtx.getImageData(0, 0, size, size).data;
+  const heights = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) heights[i] = bData[i * 4] / 255;
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.2, repeatX, repeatY),
+  };
+}
+
+/**
+ * Hexagonal steel grille mesh backing PBR texture set for Thar & Gladiator front grilles.
+ */
+export function createGrilleMeshPbrSet(repeatX = 4, repeatY = 2) {
+  const size = 128;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const mC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const mCtx = mC.getContext('2d');
+
+  aCtx.fillStyle = '#07080a';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#101010';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#e0e0e0';
+  rCtx.fillRect(0, 0, size, size);
+  mCtx.fillStyle = '#202020';
+  mCtx.fillRect(0, 0, size, size);
+
+  const hex = (ctx, cx, cy, rad, color, lw) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const ang = (k / 6) * Math.PI * 2 + Math.PI / 6;
+      const px = cx + Math.cos(ang) * rad;
+      const py = cy + Math.sin(ang) * rad;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  };
+
+  const rad = 11;
+  const dx = rad * 1.732;
+  const dy = rad * 1.5;
+  for (let row = -1; row <= Math.ceil(size / dy) + 1; row++) {
+    const ox = (row % 2) * (dx * 0.5);
+    for (let col = -1; col <= Math.ceil(size / dx) + 1; col++) {
+      const cx = col * dx + ox;
+      const cy = row * dy;
+      hex(aCtx, cx, cy, rad, '#2e333a', 3);
+      hex(bCtx, cx, cy, rad, '#e8e8e8', 3);
+      hex(rCtx, cx, cy, rad, '#585858', 3);
+      hex(mCtx, cx, cy, rad, '#d8d8d8', 3);
+    }
+  }
+
+  const bData = bCtx.getImageData(0, 0, size, size).data;
+  const heights = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) heights[i] = bData[i * 4] / 255;
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    metalnessMap: configureTexture(mC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 3.0, repeatX, repeatY),
+  };
+}
+
+/**
+ * Heat-tinted rainbow weld titanium gradient texture for Kawasaki Ninja H2R exhaust pipe.
+ */
+export function createTitaniumExhaustTexture() {
+  const c = makeCanvas(256);
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0.0, '#c8cfd6');
+  g.addColorStop(0.28, '#d4b483');
+  g.addColorStop(0.52, '#a36fd4');
+  g.addColorStop(0.76, '#3b82f6');
+  g.addColorStop(0.92, '#c89b6e');
+  g.addColorStop(1.0, '#b9c2cc');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle brushed ring weld bands
+  for (let x = 24; x < 256; x += 36) {
+    ctx.fillStyle = 'rgba(20, 14, 30, 0.22)';
+    ctx.fillRect(x, 0, 3, 256);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(x + 3, 0, 2, 256);
+  }
+  return configureTexture(c, { repeatX: 1, repeatY: 1, isColor: true });
+}
+

@@ -172,9 +172,10 @@ export class CameraManager {
     // Cinematic showroom orbit while in Main Menu or Garage
     if (this.showroomMode) {
       const isGarage = this.showroomMode === 'garage';
+      const isBike = vehicle?.vehicleModelId === 'expedition';
       this.showroomAngle += dt * (isGarage ? 0.28 : 0.18);
-      const radius = isGarage ? 6.8 : 7.8;
-      const height = isGarage ? 2.55 : 3.0;
+      const radius = isGarage ? (isBike ? 4.8 : 6.8) : (isBike ? 5.6 : 7.8);
+      const height = isGarage ? (isBike ? 1.55 : 2.55) : (isBike ? 1.95 : 3.0);
       const sinA = Math.sin(this.showroomAngle);
       const cosA = Math.cos(this.showroomAngle);
 
@@ -183,13 +184,13 @@ export class CameraManager {
         this._vehiclePos.y + height,
         this._vehiclePos.z + cosA * radius
       );
-      // Shift look target toward camera's screen-right so the Jeep sits nicely centered in the left open viewport
-      const shiftRight = isGarage ? 1.45 : 0;
+      // Shift look target toward camera's screen-right so the vehicle sits cleanly centered in the left open viewport
+      const shiftRight = isGarage ? (isBike ? 1.0 : 1.45) : 0;
       const rightX = cosA * shiftRight;
       const rightZ = -sinA * shiftRight;
       this._desiredLook.set(
         this._vehiclePos.x + rightX,
-        this._vehiclePos.y + 0.72,
+        this._vehiclePos.y + (isBike ? 0.25 : 0.72),
         this._vehiclePos.z + rightZ
       );
       this._tempMatrix.lookAt(this._desiredPos, this._desiredLook, this._upVec);
@@ -245,15 +246,20 @@ export class CameraManager {
 
       this._applyWithTransition(this._smoothPos, this._targetQuat, dt);
     } else if (this.mode === 'COCKPIT') {
-      // Driver eye position inside left front seat (+X), looking forward over hood bulge (+Z)
+      // Driver eye position inside left front seat (+X) or centered behind windscreen on Ninja H2R
+      const isBike = vehicle?.vehicleModelId === 'expedition';
       const rumble = Math.min(1, vehicle.speedKmh / 45) * (vehicle.wheelsOnGround > 0 ? 0.014 : 0.004);
       const bobX = Math.sin(elapsedTime * 21.3) * rumble;
       const bobY = Math.cos(elapsedTime * 17.7) * rumble;
 
-      this._headOffset.set(0.39 + bobX, 1.11 + bobY, -0.34);
+      if (isBike) {
+        this._headOffset.set(bobX, 0.96 + bobY, -0.05);
+        this._cockpitLookOffset.set(0, 0.56, 5.4);
+      } else {
+        this._headOffset.set(0.39 + bobX, 1.11 + bobY, -0.34);
+        this._cockpitLookOffset.set(0.32, 0.56, 5.4);
+      }
       this._headOffset.applyQuaternion(this._vehicleQuat).add(this._vehiclePos);
-
-      this._cockpitLookOffset.set(0.32, 0.56, 5.4);
       this._cockpitLookOffset.applyQuaternion(this._vehicleQuat).add(this._vehiclePos);
 
       // Use vehicle up vector slightly blended with world up for natural head stabilization
