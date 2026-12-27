@@ -158,83 +158,89 @@ export class HudManager {
         </div>
       </aside>
 
-      <!-- ===== ACTIVE DRIVING HUD ===== -->
+      <!-- ===== ACTIVE DRIVING HUD (5-Corner Landscape 16:9 Layout) ===== -->
       <div id="driving-hud" class="driving-hud">
         <header class="hud-top">
-          <div class="hud-left-stack">
-            <div class="hud-brand-group">
-              <div class="brand-badge">
-                <span class="brand-title">OFFROAD ADVENTURE <span>3D</span></span>
-              </div>
+          <!-- TOP-LEFT: Mini-map + Fuel/Damage + compact biome badges -->
+          <div class="hud-top-left">
+            <div id="minimap-wrap" class="minimap-wrap" aria-label="Open world mini-map">
+              <canvas id="minimap-canvas" width="144" height="144"></canvas>
+              <span class="minimap-north" aria-hidden="true">N</span>
+            </div>
+
+            <div class="hud-left-info">
               <div class="status-pills">
                 <span id="zone-pill" class="zone-pill">VILLAGE</span>
                 <span id="surface-pill" class="surface-pill is-trail" aria-live="polite">TRAIL</span>
                 <span class="hud-mini-chip">🪙 <strong id="hud-coins">1200</strong></span>
                 <span class="hud-mini-chip">📏 <strong id="hud-distance">0 m</strong></span>
               </div>
-            </div>
 
-            <div class="vitals-panel" aria-label="Fuel and vehicle integrity">
-              <div class="vital-row">
-                <span class="vital-label">FUEL</span>
-                <div class="vital-track"><div id="hud-fuel-fill" class="vital-fill is-fuel"></div></div>
-                <span id="hud-fuel-val" class="vital-val">100%</span>
-              </div>
-              <div class="vital-row">
-                <span class="vital-label">DMG</span>
-                <div class="vital-track"><div id="hud-damage-fill" class="vital-fill is-damage"></div></div>
-                <span id="hud-damage-val" class="vital-val">0%</span>
+              <div class="vitals-panel" aria-label="Fuel and vehicle integrity">
+                <div class="vital-row">
+                  <span class="vital-label">FUEL</span>
+                  <div class="vital-track"><div id="hud-fuel-fill" class="vital-fill is-fuel"></div></div>
+                  <span id="hud-fuel-val" class="vital-val">100%</span>
+                </div>
+                <div class="vital-row">
+                  <span class="vital-label">DMG</span>
+                  <div class="vital-track"><div id="hud-damage-fill" class="vital-fill is-damage"></div></div>
+                  <span id="hud-damage-val" class="vital-val">0%</span>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- Active Mission Banner -->
-          <div id="mission-hud" class="mission-hud" aria-label="Mission objectives">
-            <div class="mission-hud-top">
-              <span id="mission-title" class="mission-title">First Journey</span>
-              <span id="mission-timer" class="mission-timer">02:30</span>
-            </div>
-            <div id="mission-objective" class="mission-objective">Drive to Mountain Checkpoint</div>
-            <div class="mission-hud-meta">
-              <span id="mission-cp-badge" class="mission-cp">CP 1/5</span>
-              <span id="mission-cp-dist" class="mission-dist">22 m</span>
-            </div>
-            <div id="mission-safety-row" class="safety-row">
-              <span class="vital-label">SAFE</span>
-              <div class="vital-track"><div id="mission-safety-fill" class="vital-fill is-safety"></div></div>
-              <span id="mission-safety-val" class="vital-val">100%</span>
+          <!-- TOP-CENTER: Compact Mission Objective / Timer / Passenger Safety -->
+          <div class="hud-top-center">
+            <div id="mission-hud" class="mission-hud" aria-label="Mission objectives">
+              <div class="mission-hud-top">
+                <span id="mission-title" class="mission-title">First Journey</span>
+                <span id="mission-timer" class="mission-timer">02:30</span>
+              </div>
+              <div id="mission-objective" class="mission-objective">Drive to Mountain Checkpoint</div>
+              <div class="mission-hud-meta">
+                <span id="mission-cp-badge" class="mission-cp">CP 1/5</span>
+                <span id="mission-cp-dist" class="mission-dist">22 m</span>
+              </div>
+              <div id="mission-safety-row" class="safety-row">
+                <span class="vital-label">SAFE</span>
+                <div class="vital-track"><div id="mission-safety-fill" class="vital-fill is-safety"></div></div>
+                <span id="mission-safety-val" class="vital-val">100%</span>
+              </div>
             </div>
           </div>
 
+          <!-- TOP-RIGHT: Compact Single-Row Icon Toolbar -->
           <div class="hud-actions" role="toolbar" aria-label="Vehicle controls">
             <button id="btn-camera" type="button" class="hud-btn hud-btn-primary" aria-label="Switch camera view (shortcut C)" title="Switch Camera (C)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-              <span id="camera-mode-label">Follow</span>
-            </button>
-            <button id="btn-horn" type="button" class="hud-btn hud-btn-icon" aria-label="Honk Jeep horn (hold F)" title="Horn (F)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span id="camera-mode-label" class="cam-label">Follow</span>
             </button>
             <button id="btn-lights" type="button" class="hud-btn hud-btn-icon is-active" aria-label="Toggle headlights (shortcut H)" aria-pressed="true" title="Headlights (H)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-            </button>
-            <button id="btn-reset" type="button" class="hud-btn hud-btn-icon" aria-label="Flip Jeep upright (shortcut R)" title="Flip Upright (R)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-            </button>
-            <button id="btn-fullscreen" type="button" class="hud-btn hud-btn-icon" aria-label="Toggle fullscreen" title="Fullscreen">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
-            </button>
-            <button id="btn-hud-profile" type="button" class="hud-btn hud-btn-icon" aria-label="Player profile and achievements" title="Profile">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
             </button>
             <button id="btn-mute" type="button" class="hud-btn hud-btn-icon" aria-label="Mute or unmute sound (shortcut M)" aria-pressed="false" title="Mute / Unmute (M)">
-              <svg id="icon-sound-on" viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-              <svg id="icon-sound-off" viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+              <svg id="icon-sound-on" viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+              <svg id="icon-sound-off" viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+            <button id="btn-horn" type="button" class="hud-btn hud-btn-icon desktop-only" aria-label="Honk Jeep horn (hold F)" title="Horn (F)">
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <button id="btn-reset" type="button" class="hud-btn hud-btn-icon" aria-label="Flip Jeep upright (shortcut R)" title="Flip Upright (R)">
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button id="btn-fullscreen" type="button" class="hud-btn hud-btn-icon" aria-label="Toggle fullscreen landscape" title="Fullscreen Landscape">
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+            </button>
+            <button id="btn-hud-profile" type="button" class="hud-btn hud-btn-icon desktop-only" aria-label="Player profile and achievements" title="Profile">
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
             </button>
             <button id="btn-touch-toggle" type="button" class="hud-btn hud-btn-icon desktop-only" aria-label="Show or hide on-screen touch controls" aria-pressed="false" title="Toggle Touch Controls">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
             </button>
             <button id="btn-pause" type="button" class="hud-btn hud-btn-icon" aria-label="Pause & settings menu (shortcut Esc or P)" title="Pause / Settings (Esc / P)">
-              <svg viewBox="0 0 24 24" aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
             </button>
           </div>
         </header>
@@ -246,6 +252,7 @@ export class HudManager {
         </div>
 
         <section class="hud-bottom">
+          <!-- BOTTOM-LEFT: Steering buttons / Virtual Wheel + Horn (or Desktop hints) -->
           <div class="hud-bottom-left">
             <aside id="desktop-hints" class="desktop-hints" aria-label="Keyboard controls">
               <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> Drive</span>
@@ -255,14 +262,13 @@ export class HudManager {
               <span><kbd>Esc</kbd> Menu</span>
             </aside>
 
-            <!-- Touch Left: Switchable Buttons OR Virtual Steering Wheel -->
             <div id="touch-left" class="touch-cluster touch-left" aria-label="Steering touch controls">
               <div id="touch-buttons-steer" class="touch-steer-buttons">
                 <button id="touch-btn-left" type="button" class="touch-btn touch-steer" aria-label="Steer left" aria-pressed="false">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                 </button>
                 <button id="touch-btn-right" type="button" class="touch-btn touch-steer" aria-label="Steer right" aria-pressed="false">
-                  <svg viewBox="0 0 24 24" aria-hidden="true" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
                 </button>
               </div>
 
@@ -276,34 +282,31 @@ export class HudManager {
               </div>
 
               <button id="touch-btn-horn" type="button" class="touch-btn touch-horn" aria-label="Horn" aria-pressed="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
               </button>
             </div>
           </div>
 
-          <div class="telemetry-card" aria-label="Speed and gear readout">
-            <div class="gear-box">
-              <span class="telemetry-label">GEAR</span>
-              <span id="hud-gear" class="gear-value">N</span>
-            </div>
-            <div class="telemetry-divider" aria-hidden="true"></div>
-            <div class="speed-box">
-              <div class="speed-row">
-                <span id="hud-speed" class="speed-value">0</span>
-                <span class="speed-unit">KM/H</span>
-              </div>
-              <div class="rpm-track" aria-hidden="true">
-                <div id="hud-rpm-fill" class="rpm-fill"></div>
-              </div>
-            </div>
-            <div id="hud-hb-badge" class="hb-indicator" aria-hidden="true">HB</div>
-          </div>
-
+          <!-- BOTTOM-RIGHT: Speedometer + Gear neatly above Handbrake / Brake / Gas -->
           <div class="hud-bottom-right">
-            <div id="minimap-wrap" class="minimap-wrap" aria-label="Open world mini-map">
-              <canvas id="minimap-canvas" width="144" height="144"></canvas>
-              <span class="minimap-north" aria-hidden="true">N</span>
+            <div class="telemetry-card" aria-label="Speed and gear readout">
+              <div class="gear-box">
+                <span class="telemetry-label">GEAR</span>
+                <span id="hud-gear" class="gear-value">N</span>
+              </div>
+              <div class="telemetry-divider" aria-hidden="true"></div>
+              <div class="speed-box">
+                <div class="speed-row">
+                  <span id="hud-speed" class="speed-value">0</span>
+                  <span class="speed-unit">KM/H</span>
+                </div>
+                <div class="rpm-track" aria-hidden="true">
+                  <div id="hud-rpm-fill" class="rpm-fill"></div>
+                </div>
+              </div>
+              <div id="hud-hb-badge" class="hb-indicator" aria-hidden="true">HB</div>
             </div>
+
             <div id="touch-right" class="touch-cluster touch-right" aria-label="Pedal touch controls">
               <button id="touch-btn-handbrake" type="button" class="touch-btn touch-handbrake" aria-label="Handbrake" aria-pressed="false"><span>HB</span></button>
               <button id="touch-btn-brake" type="button" class="touch-btn touch-brake" aria-label="Brake or reverse" aria-pressed="false"><span class="pedal-label">BRK<br/>REV</span></button>
@@ -695,18 +698,32 @@ export class HudManager {
     wheel.addEventListener('lostpointercapture', release);
   }
 
-  _toggleFullscreen() {
+  async _toggleFullscreen() {
     const doc = document;
     if (!doc.fullscreenElement) {
-      doc.documentElement.requestFullscreen?.().catch(() => {
+      try {
+        await doc.documentElement.requestFullscreen?.();
+        try {
+          await screen.orientation?.lock?.('landscape');
+        } catch {
+          // Browsers like iOS Safari or desktop may disallow orientation.lock(); portrait overlay still guides user.
+        }
+      } catch {
         this.showToast('Fullscreen unavailable here');
-      });
+      }
     } else {
+      try {
+        screen.orientation?.unlock?.();
+      } catch {}
       doc.exitFullscreen?.().catch(() => {});
     }
   }
 
   _bindEvents() {
+    const rotateFsBtn = document.getElementById('btn-rotate-fullscreen');
+    if (rotateFsBtn) {
+      rotateFsBtn.addEventListener('click', () => this._toggleFullscreen());
+    }
     this.container.querySelector('#btn-menu-play').addEventListener('click', () => {
       this.soundManager.playChime('click');
       this.openModeModal();

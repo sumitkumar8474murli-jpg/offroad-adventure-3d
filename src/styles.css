@@ -1968,3 +1968,385 @@ body {
   border-radius: 999px;
 }
 
+/* ===== VISUAL & LANDSCAPE (16:9) MOBILE UI OVERHAUL ===== */
+
+/* Portrait Phone Guard Overlay */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 35%, #1e252c 0%, #0d1014 78%, #07090b 100%);
+  color: #f7f4ee;
+  text-align: center;
+}
+
+.rotate-card {
+  width: min(360px, 92vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 22px;
+  border-radius: 20px;
+  background: rgba(20, 25, 30, 0.92);
+  border: 1px solid rgba(229, 154, 40, 0.45);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+.rotate-phone-icon {
+  color: #e59a28;
+  animation: phoneToLandscape 2.2s ease-in-out infinite;
+}
+
+@keyframes phoneToLandscape {
+  0%, 15% { transform: rotate(0deg); }
+  45%, 75% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.rotate-title {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.rotate-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  color: rgba(247, 244, 238, 0.72);
+}
+
+.rotate-fs-btn {
+  margin-top: 4px;
+  width: 100%;
+  min-height: 44px;
+}
+
+@media (orientation: portrait) and (max-width: 900px) {
+  .rotate-overlay {
+    display: flex;
+  }
+}
+
+/* 5-Corner Non-Overlapping Landscape HUD Grid */
+.hud-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  flex-wrap: nowrap;
+}
+
+.hud-top-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  justify-self: start;
+  min-width: 0;
+}
+
+.hud-left-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.hud-top-left .minimap-wrap {
+  width: 104px;
+  height: 104px;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+
+.hud-top-left .vitals-panel {
+  width: 162px;
+  padding: 6px 8px;
+  gap: 4px;
+}
+
+.hud-top-center {
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.hud-top-center .mission-hud {
+  position: static;
+  transform: none;
+  margin-inline: 0;
+  min-width: 210px;
+  max-width: 290px;
+  padding: 6px 10px;
+  gap: 2px;
+}
+
+.hud-actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.hud-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.hud-bottom-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.hud-bottom-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.telemetry-card {
+  position: static !important;
+  transform: none !important;
+  margin: 0 !important;
+  padding: 7px 12px;
+  gap: 10px;
+}
+
+/* Compact Landscape Mobile (e.g., 844×390, 667×375, 915×412) */
+@media (max-height: 520px), (max-width: 960px) and (orientation: landscape) {
+  .driving-hud {
+    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+  .hud-top {
+    gap: 6px;
+  }
+
+  .hud-top-left {
+    gap: 6px;
+  }
+
+  .hud-top-left .minimap-wrap {
+    width: 78px;
+    height: 78px;
+    border-radius: 10px;
+  }
+
+  .hud-top-left .status-pills {
+    gap: 3px;
+  }
+
+  .hud-top-left .zone-pill,
+  .hud-top-left .surface-pill,
+  .hud-top-left .hud-mini-chip {
+    font-size: 0.58rem;
+    padding: 2px 5px;
+  }
+
+  .hud-top-left .vitals-panel {
+    width: 132px;
+    padding: 5px 6px;
+    gap: 3px;
+  }
+
+  .hud-top-left .vital-row {
+    grid-template-columns: 26px 1fr 28px;
+    gap: 4px;
+  }
+
+  .hud-top-left .vital-track {
+    height: 5px;
+  }
+
+  .hud-top-left .vital-val {
+    font-size: 0.58rem;
+  }
+
+  .hud-top-center .mission-hud {
+    min-width: 168px;
+    max-width: 220px;
+    padding: 4px 8px;
+    border-radius: 9px;
+  }
+
+  .mission-title {
+    font-size: 0.66rem;
+  }
+
+  .mission-timer {
+    font-size: 0.74rem;
+  }
+
+  .mission-objective {
+    font-size: 0.6rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mission-hud-meta {
+    font-size: 0.58rem;
+  }
+
+  .hud-actions {
+    gap: 4px;
+  }
+
+  .hud-actions .desktop-only {
+    display: none;
+  }
+
+  .hud-actions .hud-btn {
+    min-height: 36px;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 7px;
+    border-radius: 8px;
+    font-size: 0.68rem;
+  }
+
+  .hud-actions .hud-btn-icon {
+    width: 36px;
+    padding: 0;
+  }
+
+  .hud-actions .cam-label {
+    display: none;
+  }
+
+  .hud-top-left .status-pills {
+    flex-wrap: nowrap;
+  }
+
+  .telemetry-card {
+    padding: 5px 9px;
+    gap: 8px;
+    border-radius: 10px;
+  }
+
+  .gear-box {
+    min-width: 26px;
+  }
+
+  .gear-value {
+    font-size: 1.45rem;
+  }
+
+  .telemetry-divider {
+    height: 26px;
+  }
+
+  .speed-box {
+    min-width: 82px;
+    gap: 3px;
+  }
+
+  .speed-value {
+    font-size: 1.55rem;
+    min-width: 40px;
+  }
+
+  .speed-unit {
+    font-size: 0.56rem;
+  }
+
+  .touch-steer {
+    width: 58px;
+    height: 58px;
+  }
+
+  .touch-horn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .touch-handbrake {
+    width: 46px;
+    height: 52px;
+    font-size: 0.66rem;
+  }
+
+  .touch-brake {
+    width: 54px;
+    height: 64px;
+  }
+
+  .touch-gas {
+    width: 62px;
+    height: 78px;
+  }
+
+  .virtual-wheel-wrap {
+    width: 102px;
+    height: 102px;
+  }
+
+  .virtual-wheel {
+    width: 94px;
+    height: 94px;
+    border-width: 9px;
+  }
+
+  .hud-bottom-right {
+    gap: 6px;
+  }
+
+  .hud-layer:has(.mission-hud.is-visible) .hud-toast {
+    top: calc(var(--safe-top) + 74px);
+  }
+
+  /* Compact Main Menu for short landscape phones */
+  .menu-overlay {
+    align-items: center;
+    justify-content: flex-start;
+    padding: 12px 18px;
+  }
+
+  .menu-card {
+    width: min(350px, 56vw);
+    padding: 14px 16px;
+    gap: 8px;
+  }
+
+  .menu-title {
+    font-size: 1.45rem;
+  }
+
+  .menu-buttons {
+    gap: 6px;
+  }
+
+  .menu-btn {
+    min-height: 36px;
+    font-size: 0.78rem;
+  }
+
+  .menu-hint {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .desktop-only {
+    display: none !important;
+  }
+}
+
+

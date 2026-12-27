@@ -103,14 +103,14 @@ class OffroadGame {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c8d8e0');
-    this.scene.fog = new THREE.FogExp2('#cfd6d2', 0.0038);
+    this.scene.fog = new THREE.FogExp2('#cfd6d2', 0.0034);
     this.skyDome = createSkyDome();
     this.scene.add(this.skyDome);
 
@@ -165,7 +165,7 @@ class OffroadGame {
 
     updateLoadingScreen(60, this.i18n.t('loadingWeather'));
 
-    this.weatherManager = new WeatherManager(this.scene, this.sunLight, this.hemiLight, this.skyDome);
+    this.weatherManager = new WeatherManager(this.scene, this.sunLight, this.hemiLight, this.skyDome, this.renderer);
 
     this.missionManager = new MissionManager(this.scene, this.terrain, {
       onCheckpointReached: (cp) => {

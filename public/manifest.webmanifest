@@ -1,0 +1,10 @@
+{
+  "name": "OFFROAD ADVENTURE 3D",
+  "short_name": "Offroad 3D",
+  "description": "Realistic 3D off-road Jeep driving game with 4x4 suspension physics, dynamic weather, and open-world biomes.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#101418",
+  "theme_color": "#14181c"
+}

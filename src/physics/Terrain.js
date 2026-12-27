@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { createTerrainPbrSet, createWoodPbrSet } from '../graphics/PbrTextures.js';
 
 /**
  * Water surface elevation shared between Terrain depression, EnvironmentManager water planes,
@@ -218,7 +219,9 @@ export class Terrain {
     this.scene.add(this.group);
 
     this.woodTexture = createWoodTexture();
+    this.woodPbr = createWoodPbrSet();
     this.groundTexture = createGroundDetailTexture();
+    this.terrainPbr = createTerrainPbrSet();
     this.ramps = [];
     this.waterLevel = WATER_LEVEL;
 
@@ -584,9 +587,13 @@ export class Terrain {
 
     const material = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: this.groundTexture,
-      roughness: 0.9,
+      map: this.terrainPbr.map,
+      bumpMap: this.terrainPbr.bumpMap,
+      bumpScale: 0.52,
+      roughnessMap: this.terrainPbr.roughnessMap,
+      roughness: 0.94,
       metalness: 0.04,
+      envMapIntensity: 0.68,
     });
 
     const mesh = new THREE.Mesh(geometry, material);
@@ -607,12 +614,15 @@ export class Terrain {
   }
 
   _buildMudPuddles() {
-    const puddleMat = new THREE.MeshStandardMaterial({
-      color: '#322215',
+    const puddleMat = new THREE.MeshPhysicalMaterial({
+      color: '#2a1c10',
       roughness: 0.14,
-      metalness: 0.25,
+      metalness: 0.08,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.15,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.68,
     });
 
     for (const p of MUD_PATCHES) {
@@ -635,9 +645,11 @@ export class Terrain {
 
     const geo = new THREE.BoxGeometry(width, thickness, length);
     const mat = new THREE.MeshStandardMaterial({
-      map: this.woodTexture,
-      roughness: 0.8,
-      metalness: 0.06,
+      map: this.woodPbr.map,
+      bumpMap: this.woodPbr.bumpMap,
+      bumpScale: 0.18,
+      roughness: 0.84,
+      metalness: 0.05,
     });
 
     const mesh = new THREE.Mesh(geo, mat);

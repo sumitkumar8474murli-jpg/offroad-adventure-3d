@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { WATER_LEVEL, LAKE_CENTER, getRiverCenterZ, createWoodTexture } from '../physics/Terrain.js';
+import {
+  createRockPbrSet,
+  createBarkPbrSet,
+  createWoodPbrSet,
+  createWaterNormalMap,
+  createFoliageBumpMap,
+  createSoftParticleTexture,
+} from '../graphics/PbrTextures.js';
 
 function createRng(seed = 2026) {
   let s = seed >>> 0;
@@ -11,7 +19,7 @@ function createRng(seed = 2026) {
 }
 
 /**
- * Generates a tileable water ripple texture scrolled smoothly on rivers and lakes.
+ * Generates a tileable water color variation texture blended with dual-scrolling normal ripples.
  */
 function createWaterTexture() {
   const size = 256;
@@ -20,15 +28,15 @@ function createWaterTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#1f7a8c';
+  ctx.fillStyle = '#0f5668';
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 80; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
-    const w = 18 + Math.random() * 42;
-    const h = 4 + Math.random() * 8;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(135, 224, 240, 0.22)' : 'rgba(16, 72, 92, 0.28)';
+    const w = 16 + Math.random() * 44;
+    const h = 4 + Math.random() * 9;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(65, 168, 188, 0.16)' : 'rgba(6, 38, 52, 0.24)';
     ctx.beginPath();
     ctx.ellipse(x, y, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -38,6 +46,7 @@ function createWaterTexture() {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(14, 14);
+  tex.anisotropy = 4;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -52,18 +61,18 @@ function createWaterfallTexture() {
   const ctx = canvas.getContext('2d');
 
   const grad = ctx.createLinearGradient(0, 0, 128, 0);
-  grad.addColorStop(0, 'rgba(145, 225, 245, 0.45)');
-  grad.addColorStop(0.5, 'rgba(235, 250, 255, 0.92)');
-  grad.addColorStop(1, 'rgba(145, 225, 245, 0.45)');
+  grad.addColorStop(0, 'rgba(145, 225, 245, 0.25)');
+  grad.addColorStop(0.5, 'rgba(240, 251, 255, 0.94)');
+  grad.addColorStop(1, 'rgba(145, 225, 245, 0.25)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 256);
 
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 65; i++) {
     const x = Math.random() * 128;
     const y = Math.random() * 256;
-    const len = 30 + Math.random() * 70;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.fillRect(x, y, 4 + Math.random() * 6, len);
+    const len = 28 + Math.random() * 78;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.65)' : 'rgba(175, 232, 248, 0.35)';
+    ctx.fillRect(x, y, 2 + Math.random() * 5, len);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -101,9 +110,10 @@ function createSignTexture(title, arrow = '→') {
 }
 
 /**
- * Manages open-world architectural landmarks and biome props:
- * animated river/lake water, cliffside waterfall with mist, wooden bridges,
- * rocky mountain road tunnel, village cabins, signposts, biome trees, and rocks.
+ * Manages open-world architectural landmarks and realistic PBR biome props:
+ * normal-mapped reflective water, cliffside waterfall with soft mist sprites,
+ * weathered wooden bridges, rocky mountain tunnel, village cabins, signposts,
+ * and textured organic flora/rocks.
  */
 export class EnvironmentManager {
   /**
@@ -127,7 +137,14 @@ export class EnvironmentManager {
     this.propGroups = [];
 
     this.woodTex = createWoodTexture();
+    this.woodPbr = createWoodPbrSet();
+    this.rockPbr = createRockPbrSet();
+    this.barkPbr = createBarkPbrSet();
+    this.foliageBump = createFoliageBumpMap();
+    this.softSprite = createSoftParticleTexture();
     this.waterTex = createWaterTexture();
+    this.waterNormalA = createWaterNormalMap(18, 12);
+    this.waterNormalB = createWaterNormalMap(12, 18);
     this.waterfallTex = createWaterfallTexture();
 
     this._buildWaterBodies();
@@ -140,27 +157,49 @@ export class EnvironmentManager {
   }
 
   _buildWaterBodies() {
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: '#2c8ea0',
+    this.waterMat = new THREE.MeshPhysicalMaterial({
+      color: '#196e82',
       map: this.waterTex,
-      roughness: 0.14,
-      metalness: 0.35,
+      normalMap: this.waterNormalA,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.06,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 2.15,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.82,
     });
 
-    // Large water plane cleanly tucked below terrain everywhere except carved river & lake channels
-    const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(235, 110), waterMat);
+    // Secondary counter-scrolling shimmer layer for realistic intersecting water ripples
+    this.waterSheenMat = new THREE.MeshPhysicalMaterial({
+      color: '#4ea9be',
+      normalMap: this.waterNormalB,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.04,
+      metalness: 0.25,
+      envMapIntensity: 2.4,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+
+    const riverPlane = new THREE.Mesh(new THREE.PlaneGeometry(235, 110), this.waterMat);
     riverPlane.rotation.x = -Math.PI / 2;
     riverPlane.position.set(78, WATER_LEVEL, -62);
     riverPlane.receiveShadow = true;
     this.group.add(riverPlane);
 
-    // Extra lake sheen disc centered directly on the SE lake
-    const lakeDisc = new THREE.Mesh(new THREE.CircleGeometry(LAKE_CENTER.rx * 1.12, 40), waterMat);
+    const riverSheen = new THREE.Mesh(new THREE.PlaneGeometry(235, 110), this.waterSheenMat);
+    riverSheen.rotation.x = -Math.PI / 2;
+    riverSheen.position.set(78, WATER_LEVEL + 0.015, -62);
+    this.group.add(riverSheen);
+
+    // Scenic SE lake disc with high-gloss Fresnel sky reflection
+    const lakeDisc = new THREE.Mesh(new THREE.CircleGeometry(LAKE_CENTER.rx * 1.12, 48), this.waterMat);
     lakeDisc.rotation.x = -Math.PI / 2;
     lakeDisc.scale.set(1, LAKE_CENTER.rz / LAKE_CENTER.rx, 1);
-    lakeDisc.position.set(LAKE_CENTER.x, WATER_LEVEL + 0.015, LAKE_CENTER.z);
+    lakeDisc.position.set(LAKE_CENTER.x, WATER_LEVEL + 0.02, LAKE_CENTER.z);
     this.group.add(lakeDisc);
   }
 
@@ -182,39 +221,49 @@ export class EnvironmentManager {
     wfGroup.add(sheet);
 
     // Side rock framing ledges around waterfall crest
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#5c5851', roughness: 0.94, flatShading: true });
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#6b655c',
+      map: this.rockPbr.map,
+      bumpMap: this.rockPbr.bumpMap,
+      bumpScale: 0.35,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
     for (const sx of [-7.0, 7.0]) {
-      const flank = new THREE.Mesh(new THREE.DodecahedronGeometry(4.5, 0), rockMat);
+      const flank = new THREE.Mesh(new THREE.DodecahedronGeometry(4.5, 1), rockMat);
       flank.position.set(sx, 2.2, -1.8);
       flank.scale.set(1.1, 2.2, 1.0);
       flank.castShadow = true;
+      flank.receiveShadow = true;
       wfGroup.add(flank);
     }
 
     this.group.add(wfGroup);
 
-    // Rising mist puffs at the base of the waterfall
-    const mistMat = new THREE.MeshBasicMaterial({
-      color: '#eaf8fc',
+    // Soft rising spray mist sprites at the base of the waterfall (no blocky cubes!)
+    const mistMat = new THREE.SpriteMaterial({
+      map: this.softSprite,
+      color: '#e8f7fc',
       transparent: true,
       opacity: 0.42,
+      depthWrite: false,
     });
-    const mistGeo = new THREE.BoxGeometry(2.1, 1.4, 2.1);
-    for (let i = 0; i < 14; i++) {
-      const puff = new THREE.Mesh(mistGeo, mistMat);
+    for (let i = 0; i < 16; i++) {
+      const puff = new THREE.Sprite(mistMat);
       const basePos = new THREE.Vector3(
-        112.5 + (Math.random() - 0.5) * 3.5,
-        WATER_LEVEL + 0.5 + Math.random() * 2.5,
+        112.5 + (Math.random() - 0.5) * 3.8,
+        WATER_LEVEL + 0.6 + Math.random() * 2.8,
         -66 + (Math.random() - 0.5) * 11
       );
       puff.position.copy(basePos);
+      puff.scale.setScalar(4.2);
       this.group.add(puff);
       this.mistParticles.push({
         mesh: puff,
         baseX: basePos.x,
         baseZ: basePos.z,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.8 + Math.random() * 0.7,
+        speed: 0.75 + Math.random() * 0.65,
       });
     }
   }
@@ -581,25 +630,83 @@ export class EnvironmentManager {
 
   _buildBiomeRocksAndFlora() {
     const rng = createRng(7331);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5b402a', roughness: 0.92, flatShading: true });
-    const pineMat = new THREE.MeshStandardMaterial({ color: '#2f5e36', roughness: 0.86, flatShading: true });
-    const snowPineMat = new THREE.MeshStandardMaterial({ color: '#3b5c4d', roughness: 0.85, flatShading: true });
-    const snowCapMat = new THREE.MeshStandardMaterial({ color: '#e8eff4', roughness: 0.72, flatShading: true });
-    const jungleMat = new THREE.MeshStandardMaterial({ color: '#1f6f31', roughness: 0.82, flatShading: true });
-    const palmMat = new THREE.MeshStandardMaterial({ color: '#3c8d40', roughness: 0.8, flatShading: true });
-    const cactusMat = new THREE.MeshStandardMaterial({ color: '#457a42', roughness: 0.84, flatShading: true });
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#78726a', roughness: 0.94, flatShading: true });
-    const mossyRockMat = new THREE.MeshStandardMaterial({ color: '#54614b', roughness: 0.92, flatShading: true });
-    const desertRockMat = new THREE.MeshStandardMaterial({ color: '#b46a42', roughness: 0.92, flatShading: true });
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: '#7a5d42',
+      map: this.barkPbr.map,
+      bumpMap: this.barkPbr.bumpMap,
+      bumpScale: 0.22,
+      roughness: 0.94,
+    });
+    const pineMat = new THREE.MeshStandardMaterial({
+      color: '#254a2d',
+      bumpMap: this.foliageBump,
+      bumpScale: 0.25,
+      roughness: 0.88,
+    });
+    const snowPineMat = new THREE.MeshStandardMaterial({
+      color: '#2f4d41',
+      bumpMap: this.foliageBump,
+      bumpScale: 0.22,
+      roughness: 0.86,
+    });
+    const snowCapMat = new THREE.MeshStandardMaterial({
+      color: '#e5eef4',
+      bumpMap: this.foliageBump,
+      bumpScale: 0.14,
+      roughness: 0.68,
+      envMapIntensity: 0.95,
+    });
+    const jungleMat = new THREE.MeshStandardMaterial({
+      color: '#1b5a29',
+      bumpMap: this.foliageBump,
+      bumpScale: 0.28,
+      roughness: 0.84,
+    });
+    const palmMat = new THREE.MeshStandardMaterial({
+      color: '#347337',
+      bumpMap: this.foliageBump,
+      bumpScale: 0.18,
+      roughness: 0.8,
+    });
+    const cactusMat = new THREE.MeshStandardMaterial({
+      color: '#3f6e3c',
+      bumpMap: this.barkPbr.bumpMap,
+      bumpScale: 0.16,
+      roughness: 0.84,
+    });
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: '#7a746c',
+      map: this.rockPbr.map,
+      bumpMap: this.rockPbr.bumpMap,
+      bumpScale: 0.35,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
+    const mossyRockMat = new THREE.MeshStandardMaterial({
+      color: '#56644c',
+      map: this.rockPbr.map,
+      bumpMap: this.rockPbr.bumpMap,
+      bumpScale: 0.35,
+      roughness: 0.9,
+      metalness: 0.03,
+    });
+    const desertRockMat = new THREE.MeshStandardMaterial({
+      color: '#b46f48',
+      map: this.rockPbr.map,
+      bumpMap: this.rockPbr.bumpMap,
+      bumpScale: 0.38,
+      roughness: 0.9,
+      metalness: 0.04,
+    });
 
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.36, 2.4, 6);
-    const cactusStemGeo = new THREE.CylinderGeometry(0.28, 0.32, 3.8, 7);
-    const cactusArmGeo = new THREE.CylinderGeometry(0.2, 0.22, 1.5, 6);
-    const cone1 = new THREE.ConeGeometry(2.0, 3.0, 7);
-    const cone2 = new THREE.ConeGeometry(1.5, 2.6, 7);
-    const cone3 = new THREE.ConeGeometry(1.0, 2.0, 7);
-    const jungleCrown = new THREE.DodecahedronGeometry(2.3, 0);
-    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.36, 2.4, 8);
+    const cactusStemGeo = new THREE.CylinderGeometry(0.28, 0.32, 3.8, 10);
+    const cactusArmGeo = new THREE.CylinderGeometry(0.2, 0.22, 1.5, 8);
+    const cone1 = new THREE.ConeGeometry(2.0, 3.0, 12);
+    const cone2 = new THREE.ConeGeometry(1.5, 2.6, 12);
+    const cone3 = new THREE.ConeGeometry(1.0, 2.0, 10);
+    const jungleCrown = new THREE.DodecahedronGeometry(2.3, 1);
+    const rockGeo = new THREE.DodecahedronGeometry(1, 1);
 
     // Rocks (with selective physical colliders so the map feels rugged but fair)
     let rocksPlaced = 0;
@@ -757,15 +864,19 @@ export class EnvironmentManager {
    * Updates animated water flow, waterfall cascade, mist puffs, and night cabin windows.
    */
   update(dt, elapsed, isDark = false) {
-    this.waterTex.offset.x += dt * 0.08;
-    this.waterTex.offset.y += dt * 0.03;
+    this.waterTex.offset.x += dt * 0.05;
+    this.waterTex.offset.y += dt * 0.02;
+    this.waterNormalA.offset.x += dt * 0.09;
+    this.waterNormalA.offset.y += dt * 0.04;
+    this.waterNormalB.offset.x -= dt * 0.06;
+    this.waterNormalB.offset.y += dt * 0.07;
     this.waterfallTex.offset.y += dt * 0.85;
 
     for (const m of this.mistParticles) {
       const t = (elapsed * m.speed + m.phase) % 2.4;
-      m.mesh.position.y = WATER_LEVEL + 0.4 + t * 1.45;
-      m.mesh.position.x = m.baseX - t * 0.65;
-      const scale = 0.65 + (t / 2.4) * 1.1;
+      m.mesh.position.y = WATER_LEVEL + 0.5 + t * 1.55;
+      m.mesh.position.x = m.baseX - t * 0.72;
+      const scale = 3.2 + (t / 2.4) * 3.8;
       m.mesh.scale.setScalar(scale);
     }
 

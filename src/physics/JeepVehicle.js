@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import {
+  createTireTreadPbrSet,
+  createSoftParticleTexture,
+  createHeadlightBeamMaterial,
+} from '../graphics/PbrTextures.js';
 
 /**
  * Generates a chunky off-road mud-terrain tire tread CanvasTexture.
@@ -298,33 +303,43 @@ export class JeepVehicle {
     this.chassisMesh = new THREE.Group();
     this.scene.add(this.chassisMesh);
 
-    const bodyPaint = new THREE.MeshStandardMaterial({
-      color: '#d96c1f', // Satin Rally Amber
-      roughness: 0.38,
-      metalness: 0.28,
+    const bodyPaint = new THREE.MeshPhysicalMaterial({
+      color: '#d96c1f', // Metallic Rally Amber Clearcoat
+      roughness: 0.24,
+      metalness: 0.52,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.65,
     });
     this.bodyPaintMat = bodyPaint;
     const trimMat = new THREE.MeshStandardMaterial({
-      color: '#1f2327', // Matte charcoal steel & flares
+      color: '#1b1f23', // Textured matte charcoal steel & flares
       roughness: 0.72,
-      metalness: 0.22,
+      metalness: 0.26,
+      envMapIntensity: 0.9,
     });
     const metalMat = new THREE.MeshStandardMaterial({
-      color: '#3a4046',
-      roughness: 0.42,
-      metalness: 0.78,
+      color: '#3f464d',
+      roughness: 0.3,
+      metalness: 0.86,
+      envMapIntensity: 1.5,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: '#cfd5dc',
-      roughness: 0.22,
-      metalness: 0.9,
+      color: '#e2e7ed',
+      roughness: 0.12,
+      metalness: 0.96,
+      envMapIntensity: 1.9,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#a8d0e6',
+      color: '#9fc5dc',
       transparent: true,
-      opacity: 0.28,
-      roughness: 0.08,
-      metalness: 0.1,
+      opacity: 0.36,
+      roughness: 0.05,
+      metalness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      reflectivity: 1.0,
+      envMapIntensity: 2.1,
       side: THREE.DoubleSide,
     });
     const interiorMat = new THREE.MeshStandardMaterial({ color: '#26292d', roughness: 0.85 });
@@ -434,8 +449,14 @@ export class JeepVehicle {
       addBox(0.16, 0.08, 0.08, sx * 1.32, 0.12, -2.01, this.reverseLightMat, false);
     }
 
-    // Dynamic headlight SpotLights (toggleable via H or HUD button)
+    // Dynamic headlight SpotLights + Volumetric Glow Cones (toggleable via H or HUD button)
     this.headlights = [];
+    this.headlightBeams = [];
+    this.beamMat = createHeadlightBeamMaterial('#fff1c7');
+    const beamGeo = new THREE.ConeGeometry(1.75, 11.5, 20, 1, true);
+    beamGeo.translate(0, -5.75, 0);
+    beamGeo.rotateX(-Math.PI / 2);
+
     for (const sx of [-0.58, 0.58]) {
       const spot = new THREE.SpotLight('#fff3cf', 14, 46, Math.PI / 5.5, 0.45, 1.3);
       spot.position.set(sx, 0.4, 2.15);
@@ -445,6 +466,12 @@ export class JeepVehicle {
       spot.target = target;
       this.chassisMesh.add(spot);
       this.headlights.push(spot);
+
+      const beam = new THREE.Mesh(beamGeo, this.beamMat);
+      beam.position.set(sx, 0.36, 2.08);
+      beam.rotation.x = 0.08;
+      this.chassisMesh.add(beam);
+      this.headlightBeams.push(beam);
     }
 
     // Windshield frame (raked back slightly for rugged style, slim A-pillars for clear Cockpit view)
@@ -655,38 +682,45 @@ export class JeepVehicle {
   }
 
   _buildVisualWheels() {
-    const treadTex = createTireTreadTexture();
+    const treadPbr = createTireTreadPbrSet();
     const tireMat = new THREE.MeshStandardMaterial({
-      map: treadTex,
-      roughness: 0.9,
-      metalness: 0.05,
+      map: treadPbr.map,
+      bumpMap: treadPbr.bumpMap,
+      bumpScale: 0.22,
+      roughnessMap: treadPbr.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.06,
     });
     const sidewallMat = new THREE.MeshStandardMaterial({
-      color: '#1b1d20',
-      roughness: 0.88,
+      color: '#181a1d',
+      roughness: 0.86,
       metalness: 0.08,
     });
     this.rimMat = new THREE.MeshStandardMaterial({
-      color: '#343940',
-      roughness: 0.35,
-      metalness: 0.82,
+      color: '#464d56',
+      roughness: 0.22,
+      metalness: 0.9,
+      envMapIntensity: 1.65,
     });
     this.beadlockMat = new THREE.MeshStandardMaterial({
       color: '#d96c1f',
-      roughness: 0.4,
-      metalness: 0.5,
+      roughness: 0.3,
+      metalness: 0.62,
+      envMapIntensity: 1.35,
     });
     const rimMat = this.rimMat;
     const beadlockMat = this.beadlockMat;
     const boltMat = new THREE.MeshStandardMaterial({
-      color: '#cfd5dc',
-      roughness: 0.25,
-      metalness: 0.9,
+      color: '#e2e7ed',
+      roughness: 0.16,
+      metalness: 0.95,
+      envMapIntensity: 1.85,
     });
     const shockMat = new THREE.MeshStandardMaterial({
       color: '#e59a28',
-      roughness: 0.3,
-      metalness: 0.65,
+      roughness: 0.26,
+      metalness: 0.72,
+      envMapIntensity: 1.4,
     });
 
     this.wheelMeshes = [];
@@ -845,14 +879,17 @@ export class JeepVehicle {
   setNightLighting(isDark) {
     this._isNightLighting = Boolean(isDark);
     if (!this.headlightsOn) return;
-    const intensity = this._isNightLighting ? 36 : 14;
-    const distance = this._isNightLighting ? 76 : 46;
+    const intensity = this._isNightLighting ? 38 : 14;
+    const distance = this._isNightLighting ? 78 : 46;
     for (const spot of this.headlights) {
       spot.intensity = intensity;
       spot.distance = distance;
     }
-    this.headlightMat.emissiveIntensity = this._isNightLighting ? 3.2 : 2.2;
-    this.lightBarMat.emissiveIntensity = this._isNightLighting ? 2.8 : 1.8;
+    if (this.beamMat) {
+      this.beamMat.uniforms.uOpacity.value = this._isNightLighting ? 0.28 : 0.05;
+    }
+    this.headlightMat.emissiveIntensity = this._isNightLighting ? 3.5 : 2.2;
+    this.lightBarMat.emissiveIntensity = this._isNightLighting ? 3.0 : 1.8;
   }
 
   refuel() {
@@ -875,48 +912,53 @@ export class JeepVehicle {
   }
 
   /**
-   * Lightweight reusable particle & tire-mark pools (zero per-frame allocations for 60 FPS mobile).
+   * Lightweight reusable soft-sprite particle & tire-mark pools (zero per-frame allocations for 60 FPS mobile).
    */
   _buildParticles() {
     this.maxParticles = 160;
     this.particleDensity = 1.0;
     this.steeringSensitivity = 1.0;
     this.particles = [];
-    const geo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+    this.softParticleTex = createSoftParticleTexture();
 
-    this.dustMat = new THREE.MeshStandardMaterial({
+    this.dustMat = new THREE.SpriteMaterial({
+      map: this.softParticleTex,
       color: '#b89f78',
-      roughness: 1,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.48,
+      depthWrite: false,
     });
-    this.sandMat = new THREE.MeshStandardMaterial({
-      color: '#e0bc78',
-      roughness: 1,
+    this.sandMat = new THREE.SpriteMaterial({
+      map: this.softParticleTex,
+      color: '#e0ba74',
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.56,
+      depthWrite: false,
     });
-    this.mudMat = new THREE.MeshStandardMaterial({
-      color: '#3a2717',
-      roughness: 0.35,
+    this.mudMat = new THREE.SpriteMaterial({
+      map: this.softParticleTex,
+      color: '#3a2515',
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.72,
+      depthWrite: false,
     });
-    this.waterMat = new THREE.MeshBasicMaterial({
-      color: '#e0f7ff',
+    this.waterMat = new THREE.SpriteMaterial({
+      map: this.softParticleTex,
+      color: '#dff6ff',
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.68,
+      depthWrite: false,
     });
 
     this.particleGroup = new THREE.Group();
     this.scene.add(this.particleGroup);
 
     for (let i = 0; i < this.maxParticles; i++) {
-      const mesh = new THREE.Mesh(geo, this.dustMat);
-      mesh.visible = false;
-      this.particleGroup.add(mesh);
+      const sprite = new THREE.Sprite(this.dustMat);
+      sprite.visible = false;
+      this.particleGroup.add(sprite);
       this.particles.push({
-        mesh,
+        mesh: sprite,
         vel: new THREE.Vector3(),
         life: 0,
         maxLife: 1,
@@ -989,17 +1031,16 @@ export class JeepVehicle {
     const isSand = type === 'sand';
     p.mesh.material = isWater ? this.waterMat : isMud ? this.mudMat : isSand ? this.sandMat : this.dustMat;
     p.mesh.position.copy(pos);
-    const scale = (isWater ? 0.65 : isMud ? 0.55 : 0.92) + Math.random() * 0.7;
+    const scale = (isWater ? 0.85 : isMud ? 0.65 : 1.05) + Math.random() * 0.55;
     p.mesh.scale.setScalar(scale);
-    p.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
 
     p.vel.set(
-      (Math.random() - 0.5) * (isWater ? 4.4 : isMud ? 3.2 : 2.1),
-      (isWater ? 4.2 : isMud ? 3.2 : 1.7) + Math.random() * (isWater ? 3.2 : isMud ? 2.5 : 1.3) + speedFactor * 0.9,
-      (Math.random() - 0.5) * (isWater ? 4.4 : isMud ? 3.2 : 2.1)
+      (Math.random() - 0.5) * (isWater ? 4.2 : isMud ? 3.0 : 2.1),
+      (isWater ? 4.0 : isMud ? 3.0 : 1.5) + Math.random() * (isWater ? 3.0 : isMud ? 2.2 : 1.2) + speedFactor * 0.85,
+      (Math.random() - 0.5) * (isWater ? 4.2 : isMud ? 3.0 : 2.1)
     );
     p.life = 0;
-    p.maxLife = isWater ? 0.52 + Math.random() * 0.25 : isMud ? 0.55 + Math.random() * 0.25 : 0.78 + Math.random() * 0.4;
+    p.maxLife = isWater ? 0.52 + Math.random() * 0.25 : isMud ? 0.55 + Math.random() * 0.25 : 0.82 + Math.random() * 0.4;
     p.type = type;
   }
 
@@ -1072,12 +1113,20 @@ export class JeepVehicle {
 
   toggleHeadlights() {
     this.headlightsOn = !this.headlightsOn;
-    const intensity = this.headlightsOn ? 14 : 0;
+    const intensity = this.headlightsOn ? (this._isNightLighting ? 38 : 14) : 0;
     for (const spot of this.headlights) {
       spot.intensity = intensity;
     }
-    this.headlightMat.emissiveIntensity = this.headlightsOn ? 2.2 : 0.05;
-    this.lightBarMat.emissiveIntensity = this.headlightsOn ? 1.8 : 0.05;
+    if (this.headlightBeams) {
+      for (const beam of this.headlightBeams) {
+        beam.visible = this.headlightsOn;
+      }
+    }
+    if (this.beamMat) {
+      this.beamMat.uniforms.uOpacity.value = this.headlightsOn ? (this._isNightLighting ? 0.28 : 0.05) : 0.0;
+    }
+    this.headlightMat.emissiveIntensity = this.headlightsOn ? (this._isNightLighting ? 3.5 : 2.2) : 0.05;
+    this.lightBarMat.emissiveIntensity = this.headlightsOn ? (this._isNightLighting ? 3.0 : 1.8) : 0.05;
     return this.headlightsOn;
   }
 
@@ -1419,7 +1468,7 @@ export class JeepVehicle {
       }
     }
 
-    // 7. Advance particle physics
+    // 7. Advance soft-sprite particle physics
     for (const p of this.particles) {
       if (!p.mesh.visible) continue;
       p.life += dt;
@@ -1429,13 +1478,11 @@ export class JeepVehicle {
       }
       const isWater = p.type === 'water';
       const isMud = p.type === 'mud';
-      p.vel.y -= (isWater ? 12.5 : isMud ? 11.0 : 1.6) * dt;
+      p.vel.y -= (isWater ? 11.5 : isMud ? 10.5 : 1.3) * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
-      p.mesh.rotation.x += dt * 3;
-      p.mesh.rotation.y += dt * 2;
       const t = 1 - p.life / p.maxLife;
-      const grow = isMud || isWater ? t : 1 + (1 - t) * 1.1;
-      p.mesh.scale.setScalar(Math.max(0.05, grow * (isWater ? 0.6 : isMud ? 0.5 : 0.75)));
+      const grow = isMud || isWater ? 0.55 + (1 - t) * 0.65 : 0.9 + (1 - t) * 1.45;
+      p.mesh.scale.setScalar(Math.max(0.15, grow * (isWater ? 1.15 : isMud ? 0.85 : 1.35)));
     }
   }
 
@@ -1451,9 +1498,8 @@ export class JeepVehicle {
    * Releases shared particle and tire-mark geometries/materials for memory cleanup.
    */
   dispose() {
-    if (this.particles && this.particles.length > 0) {
-      this.particles[0].mesh.geometry.dispose();
-    }
+    if (this.softParticleTex) this.softParticleTex.dispose();
+    if (this.beamMat) this.beamMat.dispose();
     if (this.tireMarks && this.tireMarks.length > 0) {
       this.tireMarks[0].geometry.dispose();
     }

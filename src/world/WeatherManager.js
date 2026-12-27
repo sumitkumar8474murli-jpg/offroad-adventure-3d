@@ -28,27 +28,105 @@ export class WeatherManager {
    * @param {THREE.HemisphereLight} hemiLight
    * @param {THREE.Mesh} skyDome
    */
-  constructor(scene, sunLight, hemiLight, skyDome) {
+  constructor(scene, sunLight, hemiLight, skyDome, renderer = null) {
     this.scene = scene;
     this.sunLight = sunLight;
     this.hemiLight = hemiLight;
     this.skyDome = skyDome;
+    this.renderer = renderer;
 
     this.timeMode = 'day'; // 'auto' | 'sunrise' | 'day' | 'sunset' | 'night'
     this.weatherMode = 'clear';
     this.timeOfDay = TIME_PRESETS.day.t; // 0..1 cycle
     this.autoCycleSpeed = 0.012; // ~83s full cycle when Auto is on
-    this.drawFogBase = 0.0038;
+    this.drawFogBase = 0.0034;
 
     this.isDark = false;
     this.wetGripFactor = 1.0;
     this.rainIntensity = 0.0;
     this.snowIntensity = 0.0;
     this._currentParticleCap = 1.0;
+    this._pmrem = null;
+    this._envRT = null;
+    this._lastEnvTime = -1;
+    this._lastEnvWeather = '';
+    this._envScene = null;
+    this._envDome = null;
 
+    this._initEnvGenerator();
     this._initStars();
     this._initPrecipitation();
     this._applyLighting(1.0);
+  }
+
+  _initEnvGenerator() {
+    if (!this.renderer || typeof THREE.PMREMGenerator !== 'function') return;
+    try {
+      this._pmrem = new THREE.PMREMGenerator(this.renderer);
+      this._pmrem.compileEquirectangularShader();
+      this._envScene = new THREE.Scene();
+      const domeGeo = new THREE.SphereGeometry(20, 24, 16);
+      const domeMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: {
+          topColor: { value: new THREE.Color('#2c6aa0') },
+          horizonColor: { value: new THREE.Color('#dce3de') },
+          groundColor: { value: new THREE.Color('#6b5e4a') },
+          sunDir: { value: new THREE.Vector3(0.48, 0.55, 0.68).normalize() },
+          sunColor: { value: new THREE.Color('#fff2cf') },
+        },
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 topColor;
+          uniform vec3 horizonColor;
+          uniform vec3 groundColor;
+          uniform vec3 sunDir;
+          uniform vec3 sunColor;
+          varying vec3 vDir;
+          void main() {
+            float h = vDir.y;
+            vec3 col = mix(horizonColor, topColor, pow(max(h, 0.0), 0.52));
+            col = mix(groundColor, col, smoothstep(-0.15, 0.04, h));
+            float sunAmt = max(dot(vDir, sunDir), 0.0);
+            col += sunColor * pow(sunAmt, 16.0) * 0.45;
+            col += sunColor * smoothstep(0.985, 0.999, sunAmt) * 2.1;
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      });
+      this._envDome = new THREE.Mesh(domeGeo, domeMat);
+      this._envScene.add(this._envDome);
+    } catch {
+      this._pmrem = null;
+    }
+  }
+
+  _refreshEnvironmentMap(force = false) {
+    if (!this._pmrem || !this._envScene || !this._envDome) return;
+    if (!force && Math.abs(this.timeOfDay - this._lastEnvTime) < 0.04 && this.weatherMode === this._lastEnvWeather) {
+      return;
+    }
+    this._lastEnvTime = this.timeOfDay;
+    this._lastEnvWeather = this.weatherMode;
+
+    const src = this.skyDome.material.uniforms;
+    const dst = this._envDome.material.uniforms;
+    dst.topColor.value.copy(src.topColor.value);
+    dst.horizonColor.value.copy(src.horizonColor.value);
+    dst.groundColor.value.copy(src.groundColor.value);
+    dst.sunDir.value.copy(src.sunDir.value);
+    dst.sunColor.value.copy(src.sunColor.value);
+
+    const nextRT = this._pmrem.fromScene(this._envScene, 0.03);
+    if (this._envRT) this._envRT.dispose();
+    this._envRT = nextRT;
+    this.scene.environment = nextRT.texture;
   }
 
   _initStars() {
@@ -263,6 +341,7 @@ export class WeatherManager {
 
     this.isDark = t >= 0.72 || t <= 0.12 || wCfg.cloudDark >= 0.45;
     this.starsMat.opacity = t >= 0.76 ? Math.max(0, 0.9 - wCfg.cloudDark * 1.4) : 0;
+    this._refreshEnvironmentMap(blend >= 0.99);
   }
 
   /**
