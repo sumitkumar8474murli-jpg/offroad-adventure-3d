@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { WATER_LEVEL, LAKE_CENTER, getRiverCenterZ, createWoodTexture } from '../physics/Terrain.js';
 import {
   createRockPbrSet,
@@ -8,6 +9,9 @@ import {
   createWaterNormalMap,
   createFoliageBumpMap,
   createSoftParticleTexture,
+  createAsphaltPbrSet,
+  createPaintedWallPbrSet,
+  createNeonSignTexture,
 } from '../graphics/PbrTextures.js';
 
 function createRng(seed = 2026) {
@@ -142,16 +146,29 @@ export class EnvironmentManager {
     this.barkPbr = createBarkPbrSet();
     this.foliageBump = createFoliageBumpMap();
     this.softSprite = createSoftParticleTexture();
+    this.asphaltPbr = createAsphaltPbrSet(1, 7);
     this.waterTex = createWaterTexture();
     this.waterNormalA = createWaterNormalMap(18, 12);
     this.waterNormalB = createWaterNormalMap(12, 18);
     this.waterfallTex = createWaterfallTexture();
 
+    this.neonMats = [];
+    this.stringBulbMat = null;
+    this.roadReflector = null;
+    this.asphaltOverlayMat = null;
+    this.spectatorTorsos = null;
+    this.spectatorHeads = null;
+    this.spectatorBaseData = [];
+    this.villageInstancedGroup = new THREE.Group();
+    this.group.add(this.villageInstancedGroup);
+
     this._buildWaterBodies();
     this._buildWaterfall();
     this._buildBridges();
     this._buildMountainTunnel();
+    this._buildWetAsphaltAndReflections();
     this._buildVillageHub();
+    this._buildInstancedVillageProps();
     this._buildZoneSignposts();
     this._buildBiomeRocksAndFlora();
   }
@@ -545,58 +562,282 @@ export class EnvironmentManager {
     }
   }
 
+  _buildWetAsphaltAndReflections() {
+    const roadW = 10.6;
+    const roadL = 74;
+    const roadZ = 2; // spans z = -35 .. +39 right through Village Hub & start gate!
+    const roadY = this.terrain.getHeightAt(0, roadZ) + 0.055;
+
+    // 1. Planar Reflector (toggled on High/Ultra presets for crisp wet road neon & headlight reflections)
+    try {
+      const refGeo = new THREE.PlaneGeometry(roadW, roadL);
+      this.roadReflector = new Reflector(refGeo, {
+        clipBias: 0.004,
+        textureWidth: 256,
+        textureHeight: 256,
+        color: '#6b7784',
+      });
+      this.roadReflector.rotation.x = -Math.PI / 2;
+      this.roadReflector.position.set(0, roadY - 0.008, roadZ);
+      this.roadReflector.visible = true;
+      this.group.add(this.roadReflector);
+    } catch {
+      this.roadReflector = null;
+    }
+
+    // 2. Cracked Wet Asphalt overlay (micro-bumped, varied wet roughness, semi-transparent so planar reflections gleam!)
+    const roadGeo = new THREE.PlaneGeometry(roadW, roadL, 8, 28);
+    roadGeo.rotateX(-Math.PI / 2);
+    this.asphaltOverlayMat = new THREE.MeshPhysicalMaterial({
+      color: '#cfd6dc',
+      map: this.asphaltPbr.map,
+      bumpMap: this.asphaltPbr.bumpMap,
+      bumpScale: 0.24,
+      normalMap: this.asphaltPbr.normalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughnessMap: this.asphaltPbr.roughnessMap,
+      roughness: 0.84,
+      metalness: 0.1,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.42,
+      envMapIntensity: 0.72,
+      transparent: true,
+      opacity: 0.72,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    const roadMesh = new THREE.Mesh(roadGeo, this.asphaltOverlayMat);
+    roadMesh.position.set(0, roadY + 0.005, roadZ);
+    roadMesh.receiveShadow = true;
+    roadMesh.name = 'WetVillageAsphaltRoad';
+    this.group.add(roadMesh);
+  }
+
   _buildVillageHub() {
     const cabinSpecs = [
-      { x: -16, z: -10, yaw: 0.4, roof: '#8c3b2b' },
-      { x: 17, z: -12, yaw: -0.5, roof: '#3d5a45' },
-      { x: -18, z: 4, yaw: 1.35, roof: '#6b4c35' },
-      { x: 16, z: 6, yaw: -1.4, roof: '#4a5568' },
+      { x: -16.5, z: -10, yaw: 1.38, roof: '#7c3426', wall: '#c7a278', sign: 'CHAI & SNACKS', sub: 'OPEN 24 HRS', neon: '#ff9f1c' },
+      { x: 16.8, z: -12, yaw: -1.42, roof: '#344c3c', wall: '#9eaab0', sign: '4×4 GARAGE', sub: 'TIRES · LIFT · WELD', neon: '#22d3ee' },
+      { x: -17.2, z: 6, yaw: 1.48, roof: '#5e4330', wall: '#c2937b', sign: 'HILL MOTEL', sub: 'ROOMS & PARKING', neon: '#f43f5e' },
+      { x: 16.5, z: 8, yaw: -1.48, roof: '#3d4856', wall: '#b8b29d', sign: 'MOUNTAIN FUEL', sub: 'DIESEL · PETROL', neon: '#4ade80' },
     ];
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#7c5d3e', roughness: 0.88 });
     const winMat = new THREE.MeshStandardMaterial({
-      color: '#ffd98e',
+      color: '#ffe5a8',
       emissive: '#ffaa33',
-      emissiveIntensity: 0.15,
-      roughness: 0.25,
+      emissiveIntensity: 0.25,
+      roughness: 0.2,
     });
     this.windowMats.push(winMat);
 
     for (const c of cabinSpecs) {
       const y = this.terrain.getHeightAt(c.x, c.z);
+      const wallPbr = createPaintedWallPbrSet(c.wall);
+      const wallMat = new THREE.MeshStandardMaterial({
+        map: wallPbr.map,
+        bumpMap: wallPbr.bumpMap,
+        bumpScale: 0.28,
+        roughnessMap: wallPbr.roughnessMap,
+        roughness: 0.92,
+        metalness: 0.03,
+      });
+
       const hut = new THREE.Group();
       hut.position.set(c.x, y, c.z);
       hut.rotation.y = c.yaw;
 
-      const body = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.2, 4.4), wallMat);
-      body.position.y = 1.6;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.8, 4.8), wallMat);
+      body.position.y = 1.9;
       body.castShadow = true;
       body.receiveShadow = true;
       hut.add(body);
 
-      const roofMat = new THREE.MeshStandardMaterial({ color: c.roof, roughness: 0.8, flatShading: true });
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.3, 4), roofMat);
+      // Overhanging weathered timber eaves & pitched roof
+      const roofMat = new THREE.MeshStandardMaterial({
+        color: c.roof,
+        bumpMap: this.woodPbr.bumpMap,
+        bumpScale: 0.16,
+        roughness: 0.82,
+      });
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(5.1, 2.5, 4), roofMat);
       roof.rotation.y = Math.PI / 4;
-      roof.position.y = 4.25;
+      roof.position.y = 4.95;
       roof.castShadow = true;
       hut.add(roof);
 
-      // Glowing cottage windows
-      for (const wx of [-1.4, 1.4]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.12), winMat);
-        win.position.set(wx, 1.8, 2.22);
+      // Warm lit windows on road-facing wall
+      for (const wx of [-1.6, 1.6]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.95, 0.14), winMat);
+        win.position.set(wx, 1.95, 2.42);
         hut.add(win);
       }
+
+      // Glowing emissive NEON signboard (blooms dramatically at night & reflects in wet asphalt!)
+      const signTex = createNeonSignTexture(c.sign, c.sub, c.neon);
+      const neonMat = new THREE.MeshStandardMaterial({
+        map: signTex,
+        emissive: '#ffffff',
+        emissiveMap: signTex,
+        emissiveIntensity: 0.85,
+        roughness: 0.25,
+      });
+      this.neonMats.push(neonMat);
+      const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.18, 0.16), neonMat);
+      signBoard.position.set(0, 3.45, 2.56);
+      hut.add(signBoard);
 
       this.group.add(hut);
 
       const col = new CANNON.Body({ mass: 0, material: this.physicsWorld.materials.rock });
-      col.addShape(new CANNON.Box(new CANNON.Vec3(2.8, 2.0, 2.2)));
-      col.position.set(c.x, y + 1.8, c.z);
+      col.addShape(new CANNON.Box(new CANNON.Vec3(3.1, 2.2, 2.4)));
+      col.position.set(c.x, y + 2.0, c.z);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, c.yaw, 0));
       col.quaternion.set(q.x, q.y, q.z, q.w);
       this.physicsWorld.addBody(col);
     }
+  }
+
+  /**
+   * High-FPS GPU Instancing (THREE.InstancedMesh) for festive street string lights,
+   * roadside market stalls, and 3D spectators along the Village/City road.
+   */
+  _buildInstancedVillageProps() {
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+
+    // 1. Poles + Overhead Festive String Lights (emissive glowing bulbs reflecting on wet asphalt!)
+    const poleZs = [-28, -14, 0, 14, 28];
+    const poleCount = poleZs.length * 2;
+    const poleMat = new THREE.MeshStandardMaterial({ color: '#2b3036', roughness: 0.55, metalness: 0.72 });
+    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 6.2, 8), poleMat, poleCount);
+    poles.castShadow = true;
+    let pIdx = 0;
+    for (const z of poleZs) {
+      for (const sx of [-7.4, 7.4]) {
+        const y = this.terrain.getHeightAt(sx, z);
+        dummy.position.set(sx, y + 3.0, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        poles.setMatrixAt(pIdx++, dummy.matrix);
+      }
+    }
+    poles.instanceMatrix.needsUpdate = true;
+    this.villageInstancedGroup.add(poles);
+
+    // 70 Instanced glowing festive bulbs draped overhead across 5 catenary spans
+    const bulbsPerSpan = 14;
+    const totalBulbs = poleZs.length * bulbsPerSpan;
+    this.stringBulbMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 8, 8), this.stringBulbMat, totalBulbs);
+    const bulbPalette = ['#ffd166', '#ff8c66', '#7ce8ff', '#fff0b8', '#ff7fb0'];
+    let bIdx = 0;
+    for (let s = 0; s < poleZs.length; s++) {
+      const z = poleZs[s];
+      const baseH = Math.max(this.terrain.getHeightAt(-7.4, z), this.terrain.getHeightAt(7.4, z)) + 5.7;
+      for (let i = 0; i < bulbsPerSpan; i++) {
+        const t = i / (bulbsPerSpan - 1);
+        const x = THREE.MathUtils.lerp(-7.2, 7.2, t);
+        const sag = Math.sin(t * Math.PI) * 1.15;
+        dummy.position.set(x, baseH - sag, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(1);
+        dummy.updateMatrix();
+        bulbs.setMatrixAt(bIdx, dummy.matrix);
+        color.set(bulbPalette[(s + i) % bulbPalette.length]);
+        color.multiplyScalar(1.22);
+        bulbs.setColorAt(bIdx, color);
+        bIdx++;
+      }
+    }
+    bulbs.instanceMatrix.needsUpdate = true;
+    if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
+    this.villageInstancedGroup.add(bulbs);
+
+    // 2. Instanced Roadside Market Stalls (outside the drivable 10.6m asphalt road)
+    const stallSpecs = [
+      { x: -10.2, z: -20, yaw: Math.PI / 2, awning: '#b91c1c' },
+      { x: -10.2, z: -4, yaw: Math.PI / 2, awning: '#1d4ed8' },
+      { x: -10.2, z: 14, yaw: Math.PI / 2, awning: '#047857' },
+      { x: -10.2, z: 24, yaw: Math.PI / 2, awning: '#b45309' },
+      { x: 10.2, z: -22, yaw: -Math.PI / 2, awning: '#9333ea' },
+      { x: 10.2, z: -4, yaw: -Math.PI / 2, awning: '#b91c1c' },
+      { x: 10.2, z: 16, yaw: -Math.PI / 2, awning: '#0f766e' },
+      { x: 10.2, z: 25, yaw: -Math.PI / 2, awning: '#c2410c' },
+    ];
+    const counterMat = new THREE.MeshStandardMaterial({
+      map: this.woodPbr.map,
+      bumpMap: this.woodPbr.bumpMap,
+      bumpScale: 0.14,
+      roughness: 0.86,
+    });
+    const awningMat = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.05 });
+
+    const counters = new THREE.InstancedMesh(new THREE.BoxGeometry(2.8, 0.92, 1.35), counterMat, stallSpecs.length);
+    const awnings = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.12, 2.0), awningMat, stallSpecs.length);
+    counters.castShadow = counters.receiveShadow = true;
+    awnings.castShadow = true;
+
+    stallSpecs.forEach((st, idx) => {
+      const y = this.terrain.getHeightAt(st.x, st.z);
+      dummy.position.set(st.x, y + 0.46, st.z);
+      dummy.rotation.set(0, st.yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      counters.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(st.x, y + 2.55, st.z);
+      dummy.rotation.set(0.18, st.yaw, 0);
+      dummy.updateMatrix();
+      awnings.setMatrixAt(idx, dummy.matrix);
+      awnings.setColorAt(idx, color.set(st.awning));
+    });
+    counters.instanceMatrix.needsUpdate = true;
+    awnings.instanceMatrix.needsUpdate = true;
+    if (awnings.instanceColor) awnings.instanceColor.needsUpdate = true;
+    this.villageInstancedGroup.add(counters, awnings);
+
+    // 3. Instanced 3D Roadside Spectators / Villagers waving gently along the market road
+    const specCount = 16;
+    const torsoMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+    const headMat = new THREE.MeshStandardMaterial({ color: '#d8a682', roughness: 0.78 });
+    this.spectatorTorsos = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 0.72, 4, 8), torsoMat, specCount);
+    this.spectatorHeads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.19, 10, 8), headMat, specCount);
+    this.spectatorTorsos.castShadow = true;
+
+    const outfits = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#facc15', '#475569'];
+    const rng = createRng(9091);
+    for (let i = 0; i < specCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const sx = side * (6.8 + rng() * 1.9);
+      const sz = -26 + (i / specCount) * 52 + (rng() - 0.5) * 2.5;
+      const sy = this.terrain.getHeightAt(sx, sz);
+      this.spectatorBaseData.push({ x: sx, y: sy, z: sz, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2, phase: rng() * Math.PI * 2 });
+      this.spectatorTorsos.setColorAt(i, color.set(outfits[i % outfits.length]));
+    }
+    if (this.spectatorTorsos.instanceColor) this.spectatorTorsos.instanceColor.needsUpdate = true;
+    this._updateSpectators(0);
+    this.villageInstancedGroup.add(this.spectatorTorsos, this.spectatorHeads);
+  }
+
+  _updateSpectators(elapsed) {
+    if (!this.spectatorTorsos || !this.spectatorHeads) return;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < this.spectatorBaseData.length; i++) {
+      const d = this.spectatorBaseData[i];
+      const bob = Math.abs(Math.sin(elapsed * 2.6 + d.phase)) * 0.08;
+      dummy.position.set(d.x, d.y + 0.65 + bob, d.z);
+      dummy.rotation.set(0, d.yaw, Math.sin(elapsed * 2.1 + d.phase) * 0.05);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      this.spectatorTorsos.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(d.x, d.y + 1.38 + bob, d.z);
+      dummy.rotation.set(0, d.yaw, 0);
+      dummy.updateMatrix();
+      this.spectatorHeads.setMatrixAt(i, dummy.matrix);
+    }
+    this.spectatorTorsos.instanceMatrix.needsUpdate = true;
+    this.spectatorHeads.instanceMatrix.needsUpdate = true;
   }
 
   _buildZoneSignposts() {
@@ -858,12 +1099,30 @@ export class EnvironmentManager {
         item.mesh.visible = true;
       }
     }
+    this._activePreset = preset;
+
+    // Enable real-time planar Reflector on High/Ultra; fall back cleanly to glossy HDRI asphalt on Low/Medium
+    const usePlanar = preset === 'high' || preset === 'ultra';
+    if (this.roadReflector) {
+      this.roadReflector.visible = usePlanar;
+      if (usePlanar && this.roadReflector.getRenderTarget) {
+        const targetSize = preset === 'ultra' ? 512 : 256;
+        const rt = this.roadReflector.getRenderTarget();
+        if (rt && rt.width !== targetSize) {
+          rt.setSize(targetSize, targetSize);
+        }
+      }
+    }
+    if (this.asphaltOverlayMat) {
+      this.asphaltOverlayMat.opacity = usePlanar ? 0.72 : 0.96;
+    }
   }
 
   /**
-   * Updates animated water flow, waterfall cascade, mist puffs, and night cabin windows.
+   * Updates animated water flow, waterfall cascade, mist puffs, wet road sheen,
+   * neon/window bloom intensities, and gently waving instanced spectators.
    */
-  update(dt, elapsed, isDark = false) {
+  update(dt, elapsed, isDark = false, rainIntensity = 0) {
     this.waterTex.offset.x += dt * 0.05;
     this.waterTex.offset.y += dt * 0.02;
     this.waterNormalA.offset.x += dt * 0.09;
@@ -880,9 +1139,24 @@ export class EnvironmentManager {
       m.mesh.scale.setScalar(scale);
     }
 
-    const targetWinGlow = isDark ? 2.4 : 0.12;
+    // Dynamic emissive neon signs & lit house windows (bloom dramatically at night & rain!)
+    const targetWinGlow = isDark ? 2.8 : 0.14;
     for (const wm of this.windowMats) {
       wm.emissiveIntensity = THREE.MathUtils.lerp(wm.emissiveIntensity, targetWinGlow, Math.min(1, dt * 3));
+    }
+    const targetNeon = isDark ? 2.35 + rainIntensity * 0.55 : 0.55 + rainIntensity * 0.35;
+    for (const nm of this.neonMats) {
+      nm.emissiveIntensity = THREE.MathUtils.lerp(nm.emissiveIntensity, targetNeon, Math.min(1, dt * 3));
+    }
+
+    // Wet road reflection boost during rain or night
+    if (this.asphaltOverlayMat && this.roadReflector?.visible) {
+      const targetOpacity = THREE.MathUtils.clamp(0.76 - rainIntensity * 0.24 - (isDark ? 0.1 : 0), 0.44, 0.82);
+      this.asphaltOverlayMat.opacity = THREE.MathUtils.lerp(this.asphaltOverlayMat.opacity, targetOpacity, Math.min(1, dt * 2.5));
+    }
+
+    if (this._activePreset !== 'low') {
+      this._updateSpectators(elapsed);
     }
   }
 }

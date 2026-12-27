@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createRainRippleTexture } from '../graphics/PbrTextures.js';
 
 export const TIME_PRESETS = {
   sunrise: { label: 'Sunrise', t: 0.08 },
@@ -220,6 +221,29 @@ export class WeatherManager {
     this.snowPoints.frustumCulled = false;
     this.snowPoints.visible = false;
     this.scene.add(this.snowPoints);
+
+    // Object-pooled expanding ground splash ripple rings during rain
+    this.rippleTex = createRainRippleTexture();
+    this.rippleMat = new THREE.MeshBasicMaterial({
+      map: this.rippleTex,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+    });
+    const rippleGeo = new THREE.PlaneGeometry(0.9, 0.9);
+    rippleGeo.rotateX(-Math.PI / 2);
+    this.maxRipples = 32;
+    this.ripples = [];
+    this.rippleGroup = new THREE.Group();
+    this.scene.add(this.rippleGroup);
+    for (let i = 0; i < this.maxRipples; i++) {
+      const m = new THREE.Mesh(rippleGeo, this.rippleMat.clone());
+      m.visible = false;
+      this.rippleGroup.add(m);
+      this.ripples.push({ mesh: m, life: Math.random(), maxLife: 0.55 + Math.random() * 0.3 });
+    }
   }
 
   setTimeMode(mode) {
@@ -298,16 +322,16 @@ export class WeatherManager {
       hemiInt = 0.58;
       sunElev = 0.16;
     } else {
-      // Crisp Moonlit Night
-      topCol = new THREE.Color('#091121');
-      horCol = new THREE.Color('#182438');
-      gndCol = new THREE.Color('#0e1217');
-      sunCol = new THREE.Color('#9bb8e8'); // Cool moonlight
-      sunInt = 0.52;
-      hemiSky = new THREE.Color('#2e4266');
-      hemiGnd = new THREE.Color('#151a20');
-      hemiInt = 0.38;
-      sunElev = 0.42;
+      // Crisp Moonlit Night HDRI atmosphere
+      topCol = new THREE.Color('#060c1a');
+      horCol = new THREE.Color('#13223b');
+      gndCol = new THREE.Color('#0b1018');
+      sunCol = new THREE.Color('#9ec4f8'); // Silvery-blue moonlight directional
+      sunInt = 0.72;
+      hemiSky = new THREE.Color('#355282');
+      hemiGnd = new THREE.Color('#141c28');
+      hemiInt = 0.48;
+      sunElev = 0.44;
     }
 
     // Darken sky slightly under cloudy/stormy weather
@@ -326,6 +350,10 @@ export class WeatherManager {
     uniforms.sunColor.value.lerp(sunCol, blend);
     const angle = (t - 0.1) * Math.PI * 1.4;
     uniforms.sunDir.value.set(Math.cos(angle) * 0.8, Math.max(0.08, sunElev), Math.sin(angle) * 0.6).normalize();
+    if (uniforms.nightAmt) {
+      const targetNight = t >= 0.78 ? 1.0 : t >= 0.66 ? (t - 0.66) / 0.12 : t <= 0.08 ? 0.65 : 0.0;
+      uniforms.nightAmt.value = THREE.MathUtils.lerp(uniforms.nightAmt.value, targetNight, blend);
+    }
 
     this.sunLight.color.lerp(sunCol, blend);
     this.sunLight.intensity = THREE.MathUtils.lerp(this.sunLight.intensity, sunInt, blend);
@@ -340,30 +368,35 @@ export class WeatherManager {
     }
 
     this.isDark = t >= 0.72 || t <= 0.12 || wCfg.cloudDark >= 0.45;
-    this.starsMat.opacity = t >= 0.76 ? Math.max(0, 0.9 - wCfg.cloudDark * 1.4) : 0;
+    this.starsMat.opacity = t >= 0.76 ? Math.max(0, 0.95 - wCfg.cloudDark * 1.4) : 0;
     this._refreshEnvironmentMap(blend >= 0.99);
   }
 
   /**
-   * Advances dynamic day/night clock and rain/snow precipitation wrapped around the camera.
+   * Advances dynamic day/night clock, clouds, wind-slanted rain streaks,
+   * ground splash ripple rings, and snow wrapped around the camera.
    */
-  update(cameraPos, dt, elapsed) {
+  update(cameraPos, dt, elapsed, vehiclePos = null, terrain = null) {
     if (this.timeMode === 'auto') {
       this.timeOfDay = (this.timeOfDay + dt * this.autoCycleSpeed) % 1;
     }
+    if (this.skyDome?.material?.uniforms?.uTime) {
+      this.skyDome.material.uniforms.uTime.value = elapsed;
+    }
     this._applyLighting(Math.min(1, dt * 2.5));
 
-    // Update Rain streak LineSegments around camera
+    // Update Wind-Slanted Rain streak LineSegments around camera
     const showRain = this.rainIntensity > 0.05;
     this.rainPoints.visible = showRain;
     if (showRain) {
       const count = Math.floor(this.maxRain * this.rainIntensity * this._currentParticleCap);
       this.rainPoints.geometry.setDrawRange(0, count * 2);
-      const speed = 28 + this.rainIntensity * 14;
+      const speed = 34 + this.rainIntensity * 16;
+      const windX = 5.4 + this.rainIntensity * 3.5;
       for (let i = 0; i < count; i++) {
         const drop = this.rainDrops[i];
         drop.y -= speed * dt;
-        drop.x += 1.6 * dt;
+        drop.x += windX * dt;
         if (drop.y < cameraPos.y - 6) {
           drop.x = cameraPos.x + (Math.random() - 0.5) * 56;
           drop.y = cameraPos.y + 18 + Math.random() * 12;
@@ -373,11 +406,38 @@ export class WeatherManager {
         this.rainPositions[b] = drop.x;
         this.rainPositions[b + 1] = drop.y;
         this.rainPositions[b + 2] = drop.z;
-        this.rainPositions[b + 3] = drop.x + 0.14;
-        this.rainPositions[b + 4] = drop.y - drop.len;
-        this.rainPositions[b + 5] = drop.z + 0.08;
+        // Elongated slanted rain vector aligned with wind velocity
+        this.rainPositions[b + 3] = drop.x + 0.42 + this.rainIntensity * 0.22;
+        this.rainPositions[b + 4] = drop.y - drop.len * 1.45;
+        this.rainPositions[b + 5] = drop.z + 0.18;
       }
       this.rainPoints.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Update expanding Ground Rain Splash Ripples around Jeep/camera
+    if (this.ripples && this.ripples.length > 0) {
+      const anchor = vehiclePos || cameraPos;
+      const activeRipples = showRain ? Math.floor(this.maxRipples * this.rainIntensity * this._currentParticleCap) : 0;
+      for (let i = 0; i < this.maxRipples; i++) {
+        const r = this.ripples[i];
+        if (i >= activeRipples) {
+          r.mesh.visible = false;
+          continue;
+        }
+        r.life += dt;
+        if (r.life >= r.maxLife || !r.mesh.visible) {
+          r.life = 0;
+          r.maxLife = 0.42 + Math.random() * 0.28;
+          const rx = anchor.x + (Math.random() - 0.5) * 26;
+          const rz = anchor.z + (Math.random() - 0.5) * 26;
+          const ry = terrain ? terrain.getHeightAt(rx, rz) + 0.08 : anchor.y;
+          r.mesh.position.set(rx, ry, rz);
+          r.mesh.visible = true;
+        }
+        const prog = r.life / r.maxLife;
+        r.mesh.scale.setScalar(0.28 + prog * 1.15);
+        r.mesh.material.opacity = (1 - prog) * 0.52;
+      }
     }
 
     // Update Snow particles around camera

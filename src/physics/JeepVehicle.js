@@ -304,42 +304,45 @@ export class JeepVehicle {
     this.scene.add(this.chassisMesh);
 
     const bodyPaint = new THREE.MeshPhysicalMaterial({
-      color: '#d96c1f', // Metallic Rally Amber Clearcoat
-      roughness: 0.24,
-      metalness: 0.52,
+      color: '#d96c1f', // High-gloss Metallic Rally Amber Clearcoat
+      roughness: 0.18,
+      metalness: 0.62,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.12,
-      envMapIntensity: 1.65,
+      clearcoatRoughness: 0.08,
+      reflectivity: 1.0,
+      envMapIntensity: 1.95,
     });
     this.bodyPaintMat = bodyPaint;
     const trimMat = new THREE.MeshStandardMaterial({
-      color: '#1b1f23', // Textured matte charcoal steel & flares
-      roughness: 0.72,
-      metalness: 0.26,
-      envMapIntensity: 0.9,
+      color: '#1b1f23',
+      roughness: 0.68,
+      metalness: 0.28,
+      envMapIntensity: 0.95,
     });
     const metalMat = new THREE.MeshStandardMaterial({
-      color: '#3f464d',
-      roughness: 0.3,
-      metalness: 0.86,
-      envMapIntensity: 1.5,
+      color: '#4c545c',
+      roughness: 0.2,
+      metalness: 0.92,
+      envMapIntensity: 1.8,
     });
-    const chromeMat = new THREE.MeshStandardMaterial({
-      color: '#e2e7ed',
-      roughness: 0.12,
-      metalness: 0.96,
-      envMapIntensity: 1.9,
+    const chromeMat = new THREE.MeshPhysicalMaterial({
+      color: '#edf2f7',
+      roughness: 0.05,
+      metalness: 1.0,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 2.35,
     });
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: '#9fc5dc',
       transparent: true,
       opacity: 0.36,
-      roughness: 0.05,
+      roughness: 0.04,
       metalness: 0.14,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.02,
       reflectivity: 1.0,
-      envMapIntensity: 2.1,
+      envMapIntensity: 2.25,
       side: THREE.DoubleSide,
     });
     const interiorMat = new THREE.MeshStandardMaterial({ color: '#26292d', roughness: 0.85 });
@@ -354,124 +357,223 @@ export class JeepVehicle {
       return m;
     };
 
-    // Underbody skid plate & frame rails
-    addBox(1.52, 0.22, 3.92, 0, -0.14, 0, trimMat);
-    // Main lower tub (doors & side sills)
-    addBox(1.76, 0.52, 3.98, 0, 0.2, 0, bodyPaint);
-    // Raised hood with slight center power bulge (visible from cockpit!)
-    addBox(1.66, 0.24, 1.48, 0, 0.52, 1.24, bodyPaint);
-    addBox(0.92, 0.08, 1.15, 0, 0.66, 1.2, bodyPaint);
+    // Helper for rounded-bevel ExtrudeGeometry slabs (eliminates boxy edges!)
+    const makeRoundedSlab = (w, h, d, radius = 0.08, bevel = 0.045) => {
+      const hw = w * 0.5 - bevel;
+      const hd = d * 0.5 - bevel;
+      const r = Math.min(radius, hw * 0.5, hd * 0.5);
+      const s = new THREE.Shape();
+      s.moveTo(-hw + r, -hd);
+      s.lineTo(hw - r, -hd);
+      s.quadraticCurveTo(hw, -hd, hw, -hd + r);
+      s.lineTo(hw, hd - r);
+      s.quadraticCurveTo(hw, hd, hw - r, hd);
+      s.lineTo(-hw + r, hd);
+      s.quadraticCurveTo(-hw, hd, -hw, hd - r);
+      s.lineTo(-hw, -hd + r);
+      s.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth: Math.max(0.02, h - bevel * 2),
+        bevelEnabled: true,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: 3,
+        curveSegments: 10,
+      });
+      geo.rotateX(-Math.PI / 2);
+      geo.center();
+      return geo;
+    };
 
-    // Side hood latches
+    // Underbody skid plate & rounded frame rails
+    const skidMesh = new THREE.Mesh(makeRoundedSlab(1.56, 0.22, 3.94, 0.14, 0.04), trimMat);
+    skidMesh.position.set(0, -0.14, 0);
+    skidMesh.castShadow = true;
+    skidMesh.receiveShadow = true;
+    this.chassisMesh.add(skidMesh);
+
+    // Sculpted beveled lower body tub (high-poly rounded edges catching clearcoat sky highlights!)
+    const tubMesh = new THREE.Mesh(makeRoundedSlab(1.82, 0.56, 4.02, 0.16, 0.065), bodyPaint);
+    tubMesh.position.set(0, 0.21, 0);
+    tubMesh.castShadow = true;
+    tubMesh.receiveShadow = true;
+    this.chassisMesh.add(tubMesh);
+
+    // Curved contoured hood with sculpted power bulge
+    const hoodMesh = new THREE.Mesh(makeRoundedSlab(1.7, 0.26, 1.54, 0.18, 0.06), bodyPaint);
+    hoodMesh.position.set(0, 0.52, 1.24);
+    hoodMesh.rotation.x = 0.04;
+    hoodMesh.castShadow = true;
+    hoodMesh.receiveShadow = true;
+    this.chassisMesh.add(hoodMesh);
+
+    const bulgeMesh = new THREE.Mesh(makeRoundedSlab(0.96, 0.12, 1.18, 0.16, 0.045), bodyPaint);
+    bulgeMesh.position.set(0, 0.65, 1.18);
+    bulgeMesh.rotation.x = 0.03;
+    bulgeMesh.castShadow = true;
+    this.chassisMesh.add(bulgeMesh);
+
+    // Side hood latches & chrome door handles
     for (const sx of [-0.78, 0.78]) {
-      addBox(0.08, 0.1, 0.16, sx, 0.52, 1.72, trimMat);
+      addBox(0.08, 0.1, 0.16, sx, 0.52, 1.72, chromeMat);
+      const handle = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.14, 4, 8), chromeMat);
+      handle.rotation.x = Math.PI / 2;
+      handle.position.set(sx * 1.19, 0.36, -0.35);
+      this.chassisMesh.add(handle);
     }
 
-    // Iconic 7-slot vertical front grille
-    addBox(1.54, 0.54, 0.12, 0, 0.34, 1.98, bodyPaint);
+    // Rounded iconic 7-slot front grille shell
+    const grilleMesh = new THREE.Mesh(makeRoundedSlab(1.58, 0.54, 0.14, 0.12, 0.03), bodyPaint);
+    grilleMesh.position.set(0, 0.34, 1.98);
+    grilleMesh.castShadow = true;
+    this.chassisMesh.add(grilleMesh);
     for (let i = -3; i <= 3; i++) {
-      addBox(0.09, 0.34, 0.14, i * 0.14, 0.33, 2.0, trimMat);
+      const slot = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.24, 4, 8), trimMat);
+      slot.position.set(i * 0.145, 0.33, 2.02);
+      this.chassisMesh.add(slot);
     }
 
-    // Heavy-duty front off-road bumper + bull bar + winch
-    addBox(2.04, 0.26, 0.36, 0, -0.02, 2.18, trimMat);
-    addBox(1.18, 0.16, 0.22, 0, 0.16, 2.26, metalMat); // Winch housing
-    // Bull bar hoop
-    const hoopGeo = new THREE.TorusGeometry(0.46, 0.04, 8, 20, Math.PI);
-    const hoop = new THREE.Mesh(hoopGeo, metalMat);
-    hoop.position.set(0, 0.12, 2.3);
-    hoop.scale.set(1.25, 0.85, 1);
+    // Mirror-chrome sculpted front bumper + winch + tubular chrome bull bar
+    const fBumper = new THREE.Mesh(makeRoundedSlab(2.08, 0.26, 0.38, 0.12, 0.055), chromeMat);
+    fBumper.position.set(0, -0.02, 2.18);
+    fBumper.castShadow = true;
+    this.chassisMesh.add(fBumper);
+    addBox(1.14, 0.16, 0.22, 0, 0.16, 2.26, metalMat);
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.046, 14, 32, Math.PI), chromeMat);
+    hoop.position.set(0, 0.12, 2.31);
+    hoop.scale.set(1.26, 0.86, 1);
     hoop.castShadow = true;
     this.chassisMesh.add(hoop);
 
-    // Rear steel bumper & tow hooks
-    addBox(2.04, 0.26, 0.3, 0, -0.02, -2.14, trimMat);
+    // Mirror-chrome rear bumper, tow hooks & twin curved chrome exhaust tips!
+    const rBumper = new THREE.Mesh(makeRoundedSlab(2.08, 0.26, 0.32, 0.12, 0.05), chromeMat);
+    rBumper.position.set(0, -0.02, -2.14);
+    rBumper.castShadow = true;
+    this.chassisMesh.add(rBumper);
+
+    const hookMat = new THREE.MeshPhysicalMaterial({ color: '#e11d48', roughness: 0.28, metalness: 0.4, clearcoat: 0.9 });
     for (const sx of [-0.62, 0.62]) {
-      addBox(0.1, 0.12, 0.14, sx, -0.02, 2.38, new THREE.MeshStandardMaterial({ color: '#e84118', roughness: 0.4 }));
-      addBox(0.1, 0.12, 0.14, sx, -0.02, -2.32, new THREE.MeshStandardMaterial({ color: '#e84118', roughness: 0.4 }));
+      const hookF = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.02, 8, 16), hookMat);
+      hookF.position.set(sx, -0.02, 2.39);
+      this.chassisMesh.add(hookF);
+      const hookR = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.02, 8, 16), hookMat);
+      hookR.position.set(sx, -0.02, -2.33);
+      this.chassisMesh.add(hookR);
+
+      // Twin mirror-chrome dual exhaust tailpipes
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.052, 0.42, 16), chromeMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(sx * 0.88, -0.14, -2.26);
+      this.chassisMesh.add(pipe);
     }
 
-    // Fender flares (4 chunky matte charcoal wheel arches)
+    // Curved high-poly rounded fender arch flares over all 4 wheels
     const flarePositions = [
-      [0.98, 0.26, 1.46],
-      [-0.98, 0.26, 1.46],
-      [0.98, 0.26, -1.44],
-      [-0.98, 0.26, -1.44],
+      [0.98, 0.04, 1.46],
+      [-0.98, 0.04, 1.46],
+      [0.98, 0.04, -1.44],
+      [-0.98, 0.04, -1.44],
     ];
+    const archGeo = new THREE.TorusGeometry(0.62, 0.125, 12, 24, Math.PI);
+    archGeo.rotateY(Math.PI / 2);
     for (const [fx, fy, fz] of flarePositions) {
-      addBox(0.32, 0.14, 1.18, fx, fy + 0.24, fz, trimMat);
-      addBox(0.28, 0.32, 0.16, fx, fy + 0.06, fz + 0.56, trimMat);
-      addBox(0.28, 0.32, 0.16, fx, fy + 0.06, fz - 0.56, trimMat);
+      const arch = new THREE.Mesh(archGeo, trimMat);
+      arch.position.set(fx, fy, fz);
+      arch.scale.set(1.25, 0.88, 1.05);
+      arch.castShadow = true;
+      arch.receiveShadow = true;
+      this.chassisMesh.add(arch);
     }
 
-    // Side rock sliders / step bars
-    for (const sx of [-1.02, 1.02]) {
-      addBox(0.18, 0.08, 1.65, sx, -0.1, 0.02, trimMat);
+    // Tubular chrome side rock sliders / step bars
+    for (const sx of [-1.03, 1.03]) {
+      const step = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 1.56, 6, 12), chromeMat);
+      step.rotation.x = Math.PI / 2;
+      step.position.set(sx, -0.11, 0.02);
+      step.castShadow = true;
+      this.chassisMesh.add(step);
     }
 
-    // Front & rear round LED lights + brake / reverse lights
+    // Front & rear round emissive LED lights + brake / reverse lights (bloom-calibrated!)
     this.headlightMat = new THREE.MeshStandardMaterial({
-      color: '#fff7d6',
+      color: '#fffef0',
       emissive: '#ffe9a8',
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
+      emissiveIntensity: 2.6,
+      roughness: 0.1,
     });
     this.taillightMat = new THREE.MeshStandardMaterial({
       color: '#991b1b',
-      emissive: '#dc2626',
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
+      emissive: '#ff1f2d',
+      emissiveIntensity: 1.15,
+      roughness: 0.18,
     });
     this.reverseLightMat = new THREE.MeshStandardMaterial({
-      color: '#d4d4d8',
+      color: '#e5e7eb',
       emissive: '#f8fafc',
       emissiveIntensity: 0.0,
-      roughness: 0.25,
+      roughness: 0.2,
     });
 
-    const lampGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16);
+    const lampGeo = new THREE.CylinderGeometry(0.155, 0.155, 0.08, 24);
     lampGeo.rotateX(Math.PI / 2);
     for (const sx of [-0.58, 0.58]) {
       const bezel = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.18, 0.09, 16).rotateX(Math.PI / 2),
+        new THREE.TorusGeometry(0.165, 0.028, 10, 24),
         chromeMat
       );
-      bezel.position.set(sx, 0.35, 2.02);
+      bezel.position.set(sx, 0.35, 2.04);
       this.chassisMesh.add(bezel);
 
       const lamp = new THREE.Mesh(lampGeo, this.headlightMat);
-      lamp.position.set(sx, 0.35, 2.04);
+      lamp.position.set(sx, 0.35, 2.03);
       this.chassisMesh.add(lamp);
 
-      // Taillights
-      addBox(0.18, 0.28, 0.08, sx * 1.32, 0.3, -2.01, this.taillightMat, false);
+      // Rounded LED Taillight bezel + glowing lens
+      const tailHousing = new THREE.Mesh(makeRoundedSlab(0.22, 0.32, 0.1, 0.05, 0.025), trimMat);
+      tailHousing.position.set(sx * 1.32, 0.3, -2.01);
+      this.chassisMesh.add(tailHousing);
+      const tailLens = new THREE.Mesh(makeRoundedSlab(0.16, 0.24, 0.06, 0.04, 0.015), this.taillightMat);
+      tailLens.position.set(sx * 1.32, 0.3, -2.055);
+      this.chassisMesh.add(tailLens);
       // Reverse light strip below taillight
-      addBox(0.16, 0.08, 0.08, sx * 1.32, 0.12, -2.01, this.reverseLightMat, false);
+      addBox(0.16, 0.075, 0.06, sx * 1.32, 0.1, -2.04, this.reverseLightMat, false);
     }
 
-    // Dynamic headlight SpotLights + Volumetric Glow Cones (toggleable via H or HUD button)
+    // Dual-layer volumetric headlight SpotLights + Inner Core & Outer Haze Cones
     this.headlights = [];
     this.headlightBeams = [];
-    this.beamMat = createHeadlightBeamMaterial('#fff1c7');
-    const beamGeo = new THREE.ConeGeometry(1.75, 11.5, 20, 1, true);
-    beamGeo.translate(0, -5.75, 0);
-    beamGeo.rotateX(-Math.PI / 2);
+    this.beamMat = createHeadlightBeamMaterial('#fff4d0', 0.22); // Outer atmospheric haze
+    this.beamCoreMat = createHeadlightBeamMaterial('#fffbe8', 0.34); // Tight bright inner core
+
+    const outerConeGeo = new THREE.ConeGeometry(2.35, 16.5, 24, 1, true);
+    outerConeGeo.translate(0, -8.25, 0);
+    outerConeGeo.rotateX(-Math.PI / 2);
+
+    const innerConeGeo = new THREE.ConeGeometry(1.05, 13.0, 20, 1, true);
+    innerConeGeo.translate(0, -6.5, 0);
+    innerConeGeo.rotateX(-Math.PI / 2);
 
     for (const sx of [-0.58, 0.58]) {
-      const spot = new THREE.SpotLight('#fff3cf', 14, 46, Math.PI / 5.5, 0.45, 1.3);
+      const spot = new THREE.SpotLight('#fff4d4', 16, 54, Math.PI / 5.2, 0.45, 1.2);
       spot.position.set(sx, 0.4, 2.15);
       const target = new THREE.Object3D();
-      target.position.set(sx * 0.6, -0.35, 14);
+      target.position.set(sx * 0.6, -0.35, 15);
       this.chassisMesh.add(target);
       spot.target = target;
       this.chassisMesh.add(spot);
       this.headlights.push(spot);
 
-      const beam = new THREE.Mesh(beamGeo, this.beamMat);
-      beam.position.set(sx, 0.36, 2.08);
-      beam.rotation.x = 0.08;
-      this.chassisMesh.add(beam);
-      this.headlightBeams.push(beam);
+      const outerBeam = new THREE.Mesh(outerConeGeo, this.beamMat);
+      outerBeam.position.set(sx, 0.36, 2.08);
+      outerBeam.rotation.x = 0.08;
+      this.chassisMesh.add(outerBeam);
+      this.headlightBeams.push(outerBeam);
+
+      const innerBeam = new THREE.Mesh(innerConeGeo, this.beamCoreMat);
+      innerBeam.position.set(sx, 0.36, 2.08);
+      innerBeam.rotation.x = 0.08;
+      this.chassisMesh.add(innerBeam);
+      this.headlightBeams.push(innerBeam);
     }
 
     // Windshield frame (raked back slightly for rugged style, slim A-pillars for clear Cockpit view)
@@ -523,34 +625,72 @@ export class JeepVehicle {
     }
     addTube([-0.78, 1.44, -0.55], [0.78, 1.44, -0.55]); // Center crossbar
     addTube([-0.78, 1.44, -1.78], [0.78, 1.44, -1.78]); // Rear crossbar
-    // Soft bikini roof panel over cabin
-    addBox(1.62, 0.06, 1.98, 0, 1.48, -0.74, trimMat);
+    // Curved arched fabric/metal canopy over cabin (smooth extruded camber!)
+    const canopyShape = new THREE.Shape();
+    canopyShape.moveTo(-0.84, 0);
+    canopyShape.quadraticCurveTo(0, 0.14, 0.84, 0);
+    canopyShape.lineTo(0.84, 0.045);
+    canopyShape.quadraticCurveTo(0, 0.185, -0.84, 0.045);
+    canopyShape.closePath();
+    const canopyGeo = new THREE.ExtrudeGeometry(canopyShape, {
+      depth: 2.02,
+      bevelEnabled: true,
+      bevelThickness: 0.03,
+      bevelSize: 0.02,
+      bevelSegments: 2,
+      curveSegments: 16,
+    });
+    const canopyMesh = new THREE.Mesh(canopyGeo, trimMat);
+    canopyMesh.position.set(0, 1.44, -1.76);
+    canopyMesh.castShadow = true;
+    canopyMesh.receiveShadow = true;
+    this.chassisMesh.add(canopyMesh);
 
-    // Side mirrors
+    // Rounded aerodynamic side mirrors on tubular chrome stalks
     for (const sx of [-1, 1]) {
-      addBox(0.24, 0.06, 0.06, sx * 0.94, 0.74, 0.48, trimMat);
-      addBox(0.18, 0.14, 0.08, sx * 1.04, 0.76, 0.48, trimMat);
+      const stalk = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.18, 4, 8), trimMat);
+      stalk.rotation.z = Math.PI / 2;
+      stalk.position.set(sx * 0.94, 0.74, 0.48);
+      this.chassisMesh.add(stalk);
+      const housing = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), trimMat);
+      housing.scale.set(1.05, 0.75, 0.55);
+      housing.position.set(sx * 1.07, 0.76, 0.48);
+      housing.castShadow = true;
+      this.chassisMesh.add(housing);
     }
 
     // Off-road snorkel intake on right A-pillar (-X side)
     addTube([-0.92, 0.46, 0.85], [-0.92, 1.38, 0.45]);
-    addBox(0.12, 0.12, 0.22, -0.92, 1.44, 0.42, trimMat);
+    const snorkelHead = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.12, 6, 10), trimMat);
+    snorkelHead.rotation.x = Math.PI / 2;
+    snorkelHead.position.set(-0.92, 1.44, 0.42);
+    this.chassisMesh.add(snorkelHead);
 
-    // Full-size spare tire on rear tailgate
+    // Full-size curved spare tire on rear tailgate (LatheGeometry profile + deep tread)
     const spareGroup = new THREE.Group();
     spareGroup.position.set(0, 0.56, -2.18);
     spareGroup.rotation.x = Math.PI / 2;
+    const spareProfile = [
+      new THREE.Vector2(0.24, -0.15),
+      new THREE.Vector2(0.42, -0.16),
+      new THREE.Vector2(0.47, -0.11),
+      new THREE.Vector2(0.47, 0.11),
+      new THREE.Vector2(0.42, 0.16),
+      new THREE.Vector2(0.24, 0.15),
+    ];
     const spareTire = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.47, 0.47, 0.32, 20),
-      new THREE.MeshStandardMaterial({ color: '#1b1d1f', roughness: 0.92 })
+      new THREE.LatheGeometry(spareProfile, 28),
+      new THREE.MeshStandardMaterial({ color: '#1a1c1f', roughness: 0.9, metalness: 0.05 })
     );
     spareTire.castShadow = true;
     spareGroup.add(spareTire);
     const spareRim = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.26, 0.26, 0.34, 10),
+      new THREE.CylinderGeometry(0.26, 0.26, 0.28, 20),
       metalMat
     );
     spareGroup.add(spareRim);
+    const spareCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.31, 14), chromeMat);
+    spareGroup.add(spareCap);
     this.chassisMesh.add(spareGroup);
 
     // === DETAILED COCKPIT INTERIOR ===
@@ -727,40 +867,88 @@ export class JeepVehicle {
     this.shockMeshes = [];
     this.wheelSpokeConfigs = [];
 
+    const rotorMat = new THREE.MeshStandardMaterial({
+      color: '#9ca3af',
+      roughness: 0.32,
+      metalness: 0.92,
+      envMapIntensity: 1.5,
+    });
+    const caliperMat = new THREE.MeshPhysicalMaterial({
+      color: '#dc2626',
+      roughness: 0.25,
+      metalness: 0.45,
+      clearcoat: 0.9,
+      envMapIntensity: 1.4,
+    });
+
+    // Curved sidewall profile rotated around wheel axle (+X) using LatheGeometry
+    const rOuter = this.wheelRadius;
+    const rRim = this.wheelRadius * 0.56;
+    const hw = this.wheelWidth * 0.5;
+    const tireProfile = [
+      new THREE.Vector2(rRim - 0.01, -hw * 0.92),
+      new THREE.Vector2(rRim + 0.08, -hw * 1.04),
+      new THREE.Vector2(rOuter * 0.88, -hw * 1.05),
+      new THREE.Vector2(rOuter - 0.02, -hw * 0.88),
+      new THREE.Vector2(rOuter, -hw * 0.5),
+      new THREE.Vector2(rOuter, hw * 0.5),
+      new THREE.Vector2(rOuter - 0.02, hw * 0.88),
+      new THREE.Vector2(rOuter * 0.88, hw * 1.05),
+      new THREE.Vector2(rRim + 0.08, hw * 1.04),
+      new THREE.Vector2(rRim - 0.01, hw * 0.92),
+    ];
+    const sidewallLatheGeo = new THREE.LatheGeometry(tireProfile, 32);
+    sidewallLatheGeo.rotateZ(Math.PI / 2);
+
+    // Knobby outer tread sleeve catching directional sunlight via PBR bump/roughness
+    const treadRingGeo = new THREE.CylinderGeometry(rOuter + 0.006, rOuter + 0.006, this.wheelWidth * 0.82, 32, 1, true);
+    treadRingGeo.rotateZ(Math.PI / 2);
+
+    // Deep-dish curved alloy rim barrel lip
+    const rimProfile = [
+      new THREE.Vector2(rRim * 0.88, -hw * 0.88),
+      new THREE.Vector2(rRim, -hw * 0.95),
+      new THREE.Vector2(rRim, hw * 0.95),
+      new THREE.Vector2(rRim * 0.88, hw * 0.95),
+      new THREE.Vector2(rRim * 0.82, hw * 0.4),
+      new THREE.Vector2(rRim * 0.82, -hw * 0.6),
+    ];
+    const rimBarrelGeo = new THREE.LatheGeometry(rimProfile, 24);
+    rimBarrelGeo.rotateZ(Math.PI / 2);
+
     for (let i = 0; i < 4; i++) {
       const wheelGroup = new THREE.Group();
 
-      // Main tire cylinder (axis along X)
-      const tireGeo = new THREE.CylinderGeometry(
-        this.wheelRadius,
-        this.wheelRadius,
-        this.wheelWidth,
-        24
-      );
-      tireGeo.rotateZ(Math.PI / 2);
-      const tireMesh = new THREE.Mesh(tireGeo, [tireMat, sidewallMat, sidewallMat]);
-      tireMesh.castShadow = true;
-      tireMesh.receiveShadow = true;
-      wheelGroup.add(tireMesh);
+      const carcassMesh = new THREE.Mesh(sidewallLatheGeo, sidewallMat);
+      carcassMesh.castShadow = true;
+      carcassMesh.receiveShadow = true;
+      wheelGroup.add(carcassMesh);
 
-      // Alloy rim drum
-      const rimGeo = new THREE.CylinderGeometry(
-        this.wheelRadius * 0.56,
-        this.wheelRadius * 0.56,
-        this.wheelWidth + 0.02,
-        16
-      );
-      rimGeo.rotateZ(Math.PI / 2);
-      const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+      const treadMesh = new THREE.Mesh(treadRingGeo, tireMat);
+      treadMesh.receiveShadow = true;
+      wheelGroup.add(treadMesh);
+
+      const rimMesh = new THREE.Mesh(rimBarrelGeo, rimMat);
       wheelGroup.add(rimMesh);
 
-      // Spoke design + beadlock ring + lug nuts on outer face
+      // Spoke design + beadlock ring + brake disc rotor + red painted caliper
       const isLeft = i % 2 === 0;
       const sideSign = isLeft ? 1 : -1;
-      const outerX = sideSign * (this.wheelWidth * 0.5 + 0.015);
+      const outerX = sideSign * (this.wheelWidth * 0.5 - 0.01);
+
+      const rotor = new THREE.Mesh(
+        new THREE.CylinderGeometry(rRim * 0.72, rRim * 0.72, 0.03, 20).rotateZ(Math.PI / 2),
+        rotorMat
+      );
+      rotor.position.x = outerX - sideSign * 0.1;
+      wheelGroup.add(rotor);
+
+      const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.08, rRim * 0.48, 0.14), caliperMat);
+      caliper.position.set(outerX - sideSign * 0.095, rRim * 0.34, 0.16);
+      wheelGroup.add(caliper);
 
       const beadlock = new THREE.Mesh(
-        new THREE.TorusGeometry(this.wheelRadius * 0.56, 0.032, 8, 20),
+        new THREE.TorusGeometry(rRim * 0.99, 0.03, 10, 28),
         beadlockMat
       );
       beadlock.rotation.y = Math.PI / 2;
@@ -774,7 +962,7 @@ export class JeepVehicle {
       this._populateSpokes(spokeGroup, 5);
 
       const centerCap = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 12).rotateZ(Math.PI / 2),
+        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16).rotateZ(Math.PI / 2),
         boltMat
       );
       centerCap.position.x = outerX;
@@ -784,7 +972,7 @@ export class JeepVehicle {
       this.wheelMeshes.push(wheelGroup);
 
       // Visible coil-over suspension strut connecting wheel well mount to wheel hub
-      const shockGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 8);
+      const shockGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 10);
       const shock = new THREE.Mesh(shockGeo, shockMat);
       shock.castShadow = true;
       this.scene.add(shock);
@@ -879,17 +1067,20 @@ export class JeepVehicle {
   setNightLighting(isDark) {
     this._isNightLighting = Boolean(isDark);
     if (!this.headlightsOn) return;
-    const intensity = this._isNightLighting ? 38 : 14;
-    const distance = this._isNightLighting ? 78 : 46;
+    const intensity = this._isNightLighting ? 42 : 16;
+    const distance = this._isNightLighting ? 84 : 54;
     for (const spot of this.headlights) {
       spot.intensity = intensity;
       spot.distance = distance;
     }
     if (this.beamMat) {
-      this.beamMat.uniforms.uOpacity.value = this._isNightLighting ? 0.28 : 0.05;
+      this.beamMat.uniforms.uOpacity.value = this._isNightLighting ? 0.24 : 0.04;
     }
-    this.headlightMat.emissiveIntensity = this._isNightLighting ? 3.5 : 2.2;
-    this.lightBarMat.emissiveIntensity = this._isNightLighting ? 3.0 : 1.8;
+    if (this.beamCoreMat) {
+      this.beamCoreMat.uniforms.uOpacity.value = this._isNightLighting ? 0.36 : 0.06;
+    }
+    this.headlightMat.emissiveIntensity = this._isNightLighting ? 4.0 : 2.6;
+    this.lightBarMat.emissiveIntensity = this._isNightLighting ? 3.4 : 1.9;
   }
 
   refuel() {
@@ -925,28 +1116,35 @@ export class JeepVehicle {
       map: this.softParticleTex,
       color: '#b89f78',
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.28,
       depthWrite: false,
     });
     this.sandMat = new THREE.SpriteMaterial({
       map: this.softParticleTex,
       color: '#e0ba74',
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.34,
       depthWrite: false,
     });
     this.mudMat = new THREE.SpriteMaterial({
       map: this.softParticleTex,
       color: '#3a2515',
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.54,
       depthWrite: false,
     });
     this.waterMat = new THREE.SpriteMaterial({
       map: this.softParticleTex,
       color: '#dff6ff',
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.52,
+      depthWrite: false,
+    });
+    this.smokeMat = new THREE.SpriteMaterial({
+      map: this.softParticleTex,
+      color: '#e6eaee',
+      transparent: true,
+      opacity: 0.44,
       depthWrite: false,
     });
 
@@ -1029,18 +1227,33 @@ export class JeepVehicle {
     const isMud = type === 'mud';
     const isWater = type === 'water';
     const isSand = type === 'sand';
-    p.mesh.material = isWater ? this.waterMat : isMud ? this.mudMat : isSand ? this.sandMat : this.dustMat;
+    const isSmoke = type === 'smoke';
+    p.mesh.material = isSmoke
+      ? this.smokeMat
+      : isWater
+      ? this.waterMat
+      : isMud
+      ? this.mudMat
+      : isSand
+      ? this.sandMat
+      : this.dustMat;
     p.mesh.position.copy(pos);
-    const scale = (isWater ? 0.85 : isMud ? 0.65 : 1.05) + Math.random() * 0.55;
+    const scale = (isSmoke ? 1.15 : isWater ? 0.85 : isMud ? 0.65 : 1.05) + Math.random() * 0.55;
     p.mesh.scale.setScalar(scale);
 
     p.vel.set(
-      (Math.random() - 0.5) * (isWater ? 4.2 : isMud ? 3.0 : 2.1),
-      (isWater ? 4.0 : isMud ? 3.0 : 1.5) + Math.random() * (isWater ? 3.0 : isMud ? 2.2 : 1.2) + speedFactor * 0.85,
-      (Math.random() - 0.5) * (isWater ? 4.2 : isMud ? 3.0 : 2.1)
+      (Math.random() - 0.5) * (isWater ? 4.2 : isMud ? 3.0 : isSmoke ? 1.6 : 2.1),
+      (isSmoke ? 1.35 : isWater ? 4.0 : isMud ? 3.0 : 1.5) + Math.random() * (isWater ? 3.0 : isMud ? 2.2 : 1.2) + speedFactor * (isSmoke ? 0.45 : 0.85),
+      (Math.random() - 0.5) * (isWater ? 4.2 : isMud ? 3.0 : isSmoke ? 1.6 : 2.1)
     );
     p.life = 0;
-    p.maxLife = isWater ? 0.52 + Math.random() * 0.25 : isMud ? 0.55 + Math.random() * 0.25 : 0.82 + Math.random() * 0.4;
+    p.maxLife = isSmoke
+      ? 1.15 + Math.random() * 0.45
+      : isWater
+      ? 0.52 + Math.random() * 0.25
+      : isMud
+      ? 0.55 + Math.random() * 0.25
+      : 0.82 + Math.random() * 0.4;
     p.type = type;
   }
 
@@ -1113,7 +1326,7 @@ export class JeepVehicle {
 
   toggleHeadlights() {
     this.headlightsOn = !this.headlightsOn;
-    const intensity = this.headlightsOn ? (this._isNightLighting ? 38 : 14) : 0;
+    const intensity = this.headlightsOn ? (this._isNightLighting ? 42 : 16) : 0;
     for (const spot of this.headlights) {
       spot.intensity = intensity;
     }
@@ -1123,10 +1336,13 @@ export class JeepVehicle {
       }
     }
     if (this.beamMat) {
-      this.beamMat.uniforms.uOpacity.value = this.headlightsOn ? (this._isNightLighting ? 0.28 : 0.05) : 0.0;
+      this.beamMat.uniforms.uOpacity.value = this.headlightsOn ? (this._isNightLighting ? 0.24 : 0.04) : 0.0;
     }
-    this.headlightMat.emissiveIntensity = this.headlightsOn ? (this._isNightLighting ? 3.5 : 2.2) : 0.05;
-    this.lightBarMat.emissiveIntensity = this.headlightsOn ? (this._isNightLighting ? 3.0 : 1.8) : 0.05;
+    if (this.beamCoreMat) {
+      this.beamCoreMat.uniforms.uOpacity.value = this.headlightsOn ? (this._isNightLighting ? 0.36 : 0.06) : 0.0;
+    }
+    this.headlightMat.emissiveIntensity = this.headlightsOn ? (this._isNightLighting ? 4.0 : 2.6) : 0.05;
+    this.lightBarMat.emissiveIntensity = this.headlightsOn ? (this._isNightLighting ? 3.4 : 1.9) : 0.05;
     return this.headlightsOn;
   }
 
@@ -1449,10 +1665,13 @@ export class JeepVehicle {
           this._stampTireMark(i, hp, hn, markKind, yaw);
         }
 
-        if ((i >= 2 || mudVal > 0.2 || wDepth > 0.12) && Math.random() < emitChance * dt * 48 * this.particleDensity) {
+        if ((i >= 2 || mudVal > 0.2 || wDepth > 0.12 || this.isSkidding) && Math.random() < emitChance * dt * (this.isSkidding ? 64 : 48) * this.particleDensity) {
+          const onAsphalt = Math.abs(hp.x) < 5.2 && hp.z > -36 && hp.z < 46;
           const type =
             wDepth > 0.12
               ? 'water'
+              : this.isSkidding && (onAsphalt || mudVal < 0.12)
+              ? 'smoke'
               : mudVal > 0.2
               ? 'mud'
               : sandVal > 0.25
@@ -1460,13 +1679,18 @@ export class JeepVehicle {
               : 'dust';
           const spawnPt = this._tempVec.set(
             hp.x,
-            (type === 'water' ? this.terrain.waterLevel : hp.y) + 0.18,
+            (type === 'water' ? this.terrain.waterLevel : hp.y) + (type === 'smoke' ? 0.24 : 0.18),
             hp.z
           );
           this._spawnParticle(spawnPt, type, totalSpeedMs / 10);
         }
       }
     }
+
+    // Animate subtle volumetric headlight dust shimmer
+    this._beamTime = (this._beamTime || 0) + dt;
+    if (this.beamMat?.uniforms?.uTime) this.beamMat.uniforms.uTime.value = this._beamTime;
+    if (this.beamCoreMat?.uniforms?.uTime) this.beamCoreMat.uniforms.uTime.value = this._beamTime;
 
     // 7. Advance soft-sprite particle physics
     for (const p of this.particles) {
@@ -1478,11 +1702,12 @@ export class JeepVehicle {
       }
       const isWater = p.type === 'water';
       const isMud = p.type === 'mud';
-      p.vel.y -= (isWater ? 11.5 : isMud ? 10.5 : 1.3) * dt;
+      const isSmoke = p.type === 'smoke';
+      p.vel.y -= (isWater ? 11.5 : isMud ? 10.5 : isSmoke ? 0.45 : 1.3) * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
       const t = 1 - p.life / p.maxLife;
-      const grow = isMud || isWater ? 0.55 + (1 - t) * 0.65 : 0.9 + (1 - t) * 1.45;
-      p.mesh.scale.setScalar(Math.max(0.15, grow * (isWater ? 1.15 : isMud ? 0.85 : 1.35)));
+      const grow = isSmoke ? 0.65 + (1 - t) * 1.15 : isMud || isWater ? 0.45 + (1 - t) * 0.45 : 0.55 + (1 - t) * 0.75;
+      p.mesh.scale.setScalar(Math.max(0.15, grow * (isSmoke ? 0.92 : isWater ? 0.85 : isMud ? 0.62 : 0.72)));
     }
   }
 
@@ -1500,6 +1725,7 @@ export class JeepVehicle {
   dispose() {
     if (this.softParticleTex) this.softParticleTex.dispose();
     if (this.beamMat) this.beamMat.dispose();
+    if (this.beamCoreMat) this.beamCoreMat.dispose();
     if (this.tireMarks && this.tireMarks.length > 0) {
       this.tireMarks[0].geometry.dispose();
     }
@@ -1507,6 +1733,7 @@ export class JeepVehicle {
     if (this.sandMat) this.sandMat.dispose();
     if (this.mudMat) this.mudMat.dispose();
     if (this.waterMat) this.waterMat.dispose();
+    if (this.smokeMat) this.smokeMat.dispose();
     if (this.markMats) {
       for (const m of Object.values(this.markMats)) m.dispose();
     }

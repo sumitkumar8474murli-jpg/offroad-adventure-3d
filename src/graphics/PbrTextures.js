@@ -407,9 +407,10 @@ export function createSoftParticleTexture() {
 }
 
 /**
- * Volumetric additive headlight cone ShaderMaterial with smooth axial & Fresnel edge falloff.
+ * Multi-layer volumetric headlight cone ShaderMaterial with smooth axial, radial Fresnel,
+ * and subtle dust-scintillation depth fade so beams slice visibly through fog, dust, and night air.
  */
-export function createHeadlightBeamMaterial(color = '#fff0c4') {
+export function createHeadlightBeamMaterial(color = '#fff0c4', baseOpacity = 0.2) {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -417,15 +418,19 @@ export function createHeadlightBeamMaterial(color = '#fff0c4') {
     side: THREE.DoubleSide,
     uniforms: {
       uColor: { value: new THREE.Color(color) },
-      uOpacity: { value: 0.14 },
+      uOpacity: { value: baseOpacity },
+      uTime: { value: 0 },
     },
     vertexShader: `
       varying vec2 vUv;
       varying vec3 vNormalV;
       varying vec3 vViewDir;
+      varying vec3 vWorldPos;
       void main() {
         vUv = uv;
-        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vec4 mvPos = viewMatrix * worldPos;
         vNormalV = normalize(normalMatrix * normal);
         vViewDir = normalize(-mvPos.xyz);
         gl_Position = projectionMatrix * mvPos;
@@ -434,16 +439,249 @@ export function createHeadlightBeamMaterial(color = '#fff0c4') {
     fragmentShader: `
       uniform vec3 uColor;
       uniform float uOpacity;
+      uniform float uTime;
       varying vec2 vUv;
       varying vec3 vNormalV;
       varying vec3 vViewDir;
+      varying vec3 vWorldPos;
       void main() {
         // Cone apex is at vUv.y = 1.0, wide far end at vUv.y = 0.0
-        float axial = smoothstep(0.0, 0.88, vUv.y) * smoothstep(1.0, 0.92, vUv.y);
-        float edge = pow(abs(dot(vNormalV, vViewDir)), 1.5);
-        float alpha = axial * edge * uOpacity;
+        float axial = pow(smoothstep(0.0, 0.92, vUv.y), 1.35) * smoothstep(1.0, 0.9, vUv.y);
+        float edge = pow(abs(dot(vNormalV, vViewDir)), 1.75);
+        // Subtle volumetric dust drift inside beam air
+        float haze = 0.88 + 0.12 * sin(vWorldPos.z * 0.9 - uTime * 2.4 + vWorldPos.x * 1.4);
+        // Fade gently when grazing close to camera or below ground
+        float distFade = smoothstep(0.5, 4.0, length(cameraPosition - vWorldPos));
+        float alpha = axial * edge * haze * distFade * uOpacity;
         gl_FragColor = vec4(uColor * alpha, alpha);
       }
     `,
   });
+}
+
+/**
+ * High-resolution 512x512 cracked wet asphalt road PBR set (albedo + bump + roughness + normal).
+ */
+export function createAsphaltPbrSet(repeatX = 1, repeatY = 8) {
+  const size = 512;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const heights = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const macro = tileFbm(u, v, 4, 3, 211);
+      const grain = tileFbm(u, v, 32, 2, 317);
+      const fine = hash2d(x, y, 521);
+      const aggregate = grain * 0.55 + fine * 0.45;
+      // Wet puddle patches modulate roughness dramatically
+      const wetness = THREE.MathUtils.smoothstep(macro, 0.42, 0.72);
+      heights[y * size + x] = aggregate * 0.65 + (1 - wetness) * 0.35;
+
+      const base = 36 + aggregate * 34 - wetness * 12;
+      const i = (y * size + x) * 4;
+      aImg.data[i] = Math.round(base);
+      aImg.data[i + 1] = Math.round(base + 1);
+      aImg.data[i + 2] = Math.round(base + 4);
+      aImg.data[i + 3] = 255;
+
+      const bump = Math.round(aggregate * 255);
+      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = bump;
+      bImg.data[i + 3] = 255;
+
+      // Low roughness (glossy wet reflection) in damp patches, gritty high roughness on dry aggregate
+      const rough = Math.round(THREE.MathUtils.lerp(228, 32, wetness) * (0.88 + fine * 0.12));
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rough;
+      rImg.data[i + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  // Tar-sealed cracks
+  aCtx.strokeStyle = 'rgba(12, 13, 15, 0.85)';
+  bCtx.strokeStyle = '#0c0c0c';
+  rCtx.strokeStyle = '#282828';
+  for (let c = 0; c < 14; c++) {
+    let cx = hash2d(c, 1, 901) * size;
+    let cy = hash2d(c, 2, 901) * size;
+    aCtx.lineWidth = bCtx.lineWidth = rCtx.lineWidth = 1.2 + hash2d(c, 3, 901) * 1.4;
+    aCtx.beginPath();
+    bCtx.beginPath();
+    rCtx.beginPath();
+    aCtx.moveTo(cx, cy);
+    bCtx.moveTo(cx, cy);
+    rCtx.moveTo(cx, cy);
+    for (let s = 0; s < 6; s++) {
+      cx += (hash2d(c, s + 10, 901) - 0.5) * 48;
+      cy += (hash2d(c, s + 20, 901) - 0.5) * 48;
+      aCtx.lineTo(cx, cy);
+      bCtx.lineTo(cx, cy);
+      rCtx.lineTo(cx, cy);
+    }
+    aCtx.stroke();
+    bCtx.stroke();
+    rCtx.stroke();
+  }
+
+  // Painted edge shoulder stripes & weathered amber dashed center line
+  aCtx.fillStyle = 'rgba(220, 224, 228, 0.65)';
+  aCtx.fillRect(18, 0, 8, size);
+  aCtx.fillRect(size - 26, 0, 8, size);
+  aCtx.fillStyle = 'rgba(232, 174, 52, 0.78)';
+  for (let d = 0; d < 4; d++) {
+    aCtx.fillRect(size / 2 - 6, d * 128 + 18, 12, 74);
+  }
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.2, repeatX, repeatY),
+  };
+}
+
+/**
+ * 512x512 weathered painted old village/city plaster & brick wall PBR set.
+ */
+export function createPaintedWallPbrSet(tintHex = '#c9a67a') {
+  const size = 512;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const tint = new THREE.Color(tintHex);
+  const tr = Math.round(tint.r * 255);
+  const tg = Math.round(tint.g * 255);
+  const tb = Math.round(tint.b * 255);
+
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    const brickRow = Math.floor(v * 16);
+    const brickEdgeY = (v * 16) % 1;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const offsetU = (brickRow % 2) * 0.5;
+      const brickEdgeX = (u * 8 + offsetU) % 1;
+      const isMortar = brickEdgeY < 0.08 || brickEdgeX < 0.05;
+
+      const peel = tileFbm(u, v, 5, 3, 733);
+      const grime = Math.pow(Math.max(0, v), 1.8) * 0.38; // Dirt splash along bottom wall
+      const micro = hash2d(x, y, 613) * 0.14;
+      const exposedBrick = peel > 0.62;
+
+      let r, g, b, bump, rough;
+      if (exposedBrick) {
+        r = isMortar ? 132 : 122 + micro * 110;
+        g = isMortar ? 124 : 68 + micro * 60;
+        b = isMortar ? 114 : 52 + micro * 45;
+        bump = isMortar ? 55 : 155 + micro * 75;
+        rough = 235;
+      } else {
+        const stain = 1 - grime - micro * 0.8;
+        r = tr * stain;
+        g = tg * stain;
+        b = tb * stain;
+        bump = 195 + peel * 35;
+        rough = 198 + grime * 45;
+      }
+
+      const i = (y * size + x) * 4;
+      aImg.data[i] = THREE.MathUtils.clamp(Math.round(r), 0, 255);
+      aImg.data[i + 1] = THREE.MathUtils.clamp(Math.round(g), 0, 255);
+      aImg.data[i + 2] = THREE.MathUtils.clamp(Math.round(b), 0, 255);
+      aImg.data[i + 3] = 255;
+
+      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = THREE.MathUtils.clamp(Math.round(bump), 0, 255);
+      bImg.data[i + 3] = 255;
+
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = THREE.MathUtils.clamp(Math.round(rough), 0, 255);
+      rImg.data[i + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+
+  return {
+    map: configureTexture(aC, { repeatX: 1, repeatY: 1, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX: 1, repeatY: 1, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX: 1, repeatY: 1, isColor: false }),
+  };
+}
+
+/**
+ * Glowing emissive village/roadside neon sign texture (blooms cleanly with UnrealBloomPass).
+ */
+export function createNeonSignTexture(title, subtitle = '', colorHex = '#ff9f1c') {
+  const w = 512;
+  const h = 160;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = '#0d0f14';
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer glowing neon border
+  ctx.shadowColor = colorHex;
+  ctx.shadowBlur = 18;
+  ctx.strokeStyle = colorHex;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(14, 14, w - 28, h - 28);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 54px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, w / 2, subtitle ? h * 0.42 : h * 0.5, w - 60);
+
+  if (subtitle) {
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = colorHex;
+    ctx.font = '800 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText(subtitle, w / 2, h * 0.74, w - 60);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Thin concentric ring texture for rain ground splash ripples.
+ */
+export function createRainRippleTexture() {
+  const size = 64;
+  const c = makeCanvas(size);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+  ctx.strokeStyle = 'rgba(225, 244, 255, 0.85)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(32, 32, 22, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(200, 235, 255, 0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(32, 32, 13, 0, Math.PI * 2);
+  ctx.stroke();
+  return configureTexture(c, { repeatX: 1, repeatY: 1, isColor: true });
 }

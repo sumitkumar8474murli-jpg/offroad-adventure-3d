@@ -13,6 +13,7 @@ import { MissionManager } from './missions/MissionManager.js';
 import { FirebaseManager } from './online/FirebaseManager.js';
 import { I18nManager } from './i18n/I18nManager.js';
 import { HudManager } from './ui/HudManager.js';
+import { PostProcessingPipeline } from './graphics/PostProcessing.js';
 import './styles.css';
 
 const GRAPHICS_PROFILES = {
@@ -42,7 +43,7 @@ function dismissLoadingScreen() {
 }
 
 function createSkyDome() {
-  const skyGeo = new THREE.SphereGeometry(360, 32, 20);
+  const skyGeo = new THREE.SphereGeometry(360, 40, 24);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -52,6 +53,9 @@ function createSkyDome() {
       groundColor: { value: new THREE.Color('#9c8b70') },
       sunDir: { value: new THREE.Vector3(0.48, 0.42, 0.76).normalize() },
       sunColor: { value: new THREE.Color('#fff2cf') },
+      moonDir: { value: new THREE.Vector3(-0.38, 0.44, 0.81).normalize() },
+      nightAmt: { value: 0.0 },
+      uTime: { value: 0.0 },
     },
     vertexShader: `
       varying vec3 vWorldPosition;
@@ -67,15 +71,42 @@ function createSkyDome() {
       uniform vec3 groundColor;
       uniform vec3 sunDir;
       uniform vec3 sunColor;
+      uniform vec3 moonDir;
+      uniform float nightAmt;
+      uniform float uTime;
       varying vec3 vWorldPosition;
       void main() {
         vec3 dir = normalize(vWorldPosition);
         float h = dir.y;
         vec3 col = mix(horizonColor, topColor, pow(max(h, 0.0), 0.55));
         col = mix(groundColor, col, smoothstep(-0.18, 0.04, h));
+
+        // Sun glow & crisp solar disk (day / sunrise / sunset)
         float sunAmt = max(dot(dir, sunDir), 0.0);
-        col += sunColor * pow(sunAmt, 12.0) * 0.25;
-        col += sunColor * smoothstep(0.996, 0.999, sunAmt) * 0.85;
+        float dayFade = 1.0 - nightAmt * 0.92;
+        col += sunColor * pow(sunAmt, 12.0) * 0.28 * dayFade;
+        col += sunColor * smoothstep(0.996, 0.999, sunAmt) * 1.15 * dayFade;
+
+        // Realistic Moon disc & cool silvery-blue atmospheric halo (night!)
+        if (nightAmt > 0.02) {
+          float moonDot = max(dot(dir, moonDir), 0.0);
+          vec3 moonCol = vec3(0.76, 0.86, 1.0);
+          col += moonCol * pow(moonDot, 16.0) * 0.34 * nightAmt;
+          col += vec3(0.92, 0.96, 1.0) * smoothstep(0.9972, 0.9988, moonDot) * 1.65 * nightAmt;
+          // Faint cool atmospheric blue Milky Way band
+          float band = exp(-pow(abs(dir.x * 0.65 + dir.y * 0.35 - 0.15) * 4.5, 2.0));
+          col += vec3(0.06, 0.1, 0.18) * band * smoothstep(0.05, 0.45, h) * nightAmt;
+        }
+
+        // Subtle high-altitude drifting clouds
+        if (h > 0.03) {
+          vec2 cuv = dir.xz / (h + 0.18) * 1.35 + vec2(uTime * 0.008, uTime * 0.003);
+          float cloud = sin(cuv.x * 2.1 + sin(cuv.y * 1.7)) * cos(cuv.y * 1.9 - cos(cuv.x * 1.4));
+          cloud = smoothstep(0.18, 0.78, cloud * 0.5 + 0.5) * smoothstep(0.03, 0.26, h);
+          vec3 cloudTint = mix(vec3(0.95, 0.96, 0.98), vec3(0.18, 0.24, 0.36), nightAmt);
+          col = mix(col, cloudTint, cloud * (0.28 - nightAmt * 0.12));
+        }
+
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -241,6 +272,8 @@ class OffroadGame {
 
     this.weatherManager.setTimeMode(initialConfig.settings.timeMode || 'day');
     this.weatherManager.setWeatherMode(initialConfig.settings.weather || 'clear');
+
+    this.postProcessing = new PostProcessingPipeline(this.renderer, this.scene, this.camera);
     this.applyGraphicsPreset(initialConfig.settings.graphics || 'high');
 
     const handleCameraCycle = () => {
@@ -406,7 +439,8 @@ class OffroadGame {
   applyGraphicsPreset(preset) {
     const p = GRAPHICS_PROFILES[preset] || GRAPHICS_PROFILES.high;
     this.activeGraphics = preset;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.pixelRatioMax));
+    const pr = Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
+    this.renderer.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = p.shadows;
     this.sunLight.castShadow = p.shadows;
     if (this.sunLight.shadow.mapSize.width !== p.shadowSize) {
@@ -420,6 +454,10 @@ class OffroadGame {
     this.camera.updateProjectionMatrix();
     this.environmentManager.setGraphicsPreset(preset);
     this.weatherManager.setGraphicsPreset(preset);
+    if (this.postProcessing) {
+      this.postProcessing.setGraphicsPreset(preset);
+      this.postProcessing.setSize(window.innerWidth, window.innerHeight, pr);
+    }
     if (this.jeep) this.jeep.setParticleDensity(p.particleDensity);
   }
 
@@ -464,9 +502,10 @@ class OffroadGame {
     this.scene.add(sun.target);
     this.sunLight = sun;
 
-    const rim = new THREE.DirectionalLight('#9dc2e6', 0.42);
-    rim.position.set(-40, 22, -35);
+    const rim = new THREE.DirectionalLight('#9dc2e6', 0.48);
+    rim.position.set(-40, 24, -35);
     this.scene.add(rim);
+    this.rimLight = rim;
   }
 
   _handleResize() {
@@ -475,8 +514,12 @@ class OffroadGame {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const p = GRAPHICS_PROFILES[this.activeGraphics] || GRAPHICS_PROFILES.high;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, p.pixelRatioMax));
+    const pr = Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
+    if (this.postProcessing) {
+      this.postProcessing.setSize(w, h, pr);
+    }
   }
 
   _tick() {
@@ -509,12 +552,18 @@ class OffroadGame {
     this.sunLight.position.copy(this._vehiclePos).add(this._sunOffset);
 
     this.cameraManager.update(this.jeep, dt, elapsed);
-    this.weatherManager.update(this.camera.position, dt, elapsed);
-    this.environmentManager.update(dt, elapsed, this.weatherManager.isDark);
+    this.weatherManager.update(this.camera.position, dt, elapsed, this._vehiclePos, this.terrain);
+    this.environmentManager.update(dt, elapsed, this.weatherManager.isDark, this.weatherManager.rainIntensity);
 
     if (this.weatherManager.isDark !== this._lastDark) {
       this._lastDark = this.weatherManager.isDark;
       this.jeep.setNightLighting(this.weatherManager.isDark);
+    }
+
+    // Cool moon directional rim boost at night
+    if (this.rimLight) {
+      this.rimLight.color.set(this.weatherManager.isDark ? '#8bb6f2' : '#9dc2e6');
+      this.rimLight.intensity = this.weatherManager.isDark ? 0.95 : 0.48;
     }
 
     this.soundManager.update(this.jeep, {
@@ -525,7 +574,12 @@ class OffroadGame {
     });
 
     this.hud.update(this.jeep);
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render({
+      speedKmh: isPlaying ? this.jeep.speedKmh : 0,
+      isDark: this.weatherManager.isDark,
+      rainIntensity: this.weatherManager.rainIntensity,
+      isCockpit: this.cameraManager.mode === 'cockpit',
+    });
   }
 
   /**
@@ -534,6 +588,7 @@ class OffroadGame {
   dispose() {
     if (this._rafId) cancelAnimationFrame(this._rafId);
     if (this._onResize) window.removeEventListener('resize', this._onResize);
+    if (this.postProcessing) this.postProcessing.dispose();
     if (this.jeep && typeof this.jeep.dispose === 'function') this.jeep.dispose();
     if (this.renderer) this.renderer.dispose();
   }
