@@ -63,6 +63,7 @@ export class ModelLoader {
     this.gltfLoader.setDRACOLoader(this.dracoLoader);
 
     this._cache = new Map();
+    this._inFlight = new Map();
   }
 
   async loadManifest() {
@@ -93,7 +94,7 @@ export class ModelLoader {
    */
   async _fileExists(url) {
     try {
-      const res = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      const res = await fetch(url, { method: 'HEAD', cache: 'force-cache' });
       if (!res.ok) return false;
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       // Reject SPA index.html fallback returned with 200 OK
@@ -106,7 +107,7 @@ export class ModelLoader {
 
   /**
    * Attempts to load the configured .glb model for a vehicle ID ('trail' | 'crawler' | 'expedition').
-   * Returns null gracefully when no .glb file has been uploaded yet.
+   * Cached in memory with in-flight deduplication so models are never re-downloaded or re-parsed.
    */
   async loadVehicleModel(vehicleId) {
     await this.loadManifest();
@@ -116,19 +117,28 @@ export class ModelLoader {
     if (this._cache.has(vehicleId)) {
       return this._cache.get(vehicleId);
     }
-
-    const exists = await this._fileExists(spec.file);
-    if (!exists) return null;
-
-    try {
-      const gltf = await this._loadGltfUrl(spec.file);
-      const prepared = this._prepareModel(gltf.scene, spec);
-      this._cache.set(vehicleId, prepared);
-      return prepared;
-    } catch (err) {
-      console.warn(`[ModelLoader] Failed loading ${spec.file}, using procedural fallback.`, err);
-      return null;
+    if (this._inFlight.has(vehicleId)) {
+      return this._inFlight.get(vehicleId);
     }
+
+    const promise = (async () => {
+      const exists = await this._fileExists(spec.file);
+      if (!exists) return null;
+      try {
+        const gltf = await this._loadGltfUrl(spec.file);
+        const prepared = this._prepareModel(gltf.scene, spec);
+        this._cache.set(vehicleId, prepared);
+        return prepared;
+      } catch (err) {
+        console.warn(`[ModelLoader] Failed loading ${spec.file}, using procedural fallback.`, err);
+        return null;
+      } finally {
+        this._inFlight.delete(vehicleId);
+      }
+    })();
+
+    this._inFlight.set(vehicleId, promise);
+    return promise;
   }
 
   /**
@@ -163,7 +173,7 @@ export class ModelLoader {
 
   /**
    * Normalizes scale, centering, forward orientation, shadow flags, PBR clearcoat materials,
-   * and auto-detects wheel meshes (returning steer/spin pivots).
+   * strips expensive transmission render passes for 60 FPS mobile, and auto-detects wheel meshes.
    */
   _prepareModel(rawScene, spec) {
     const root = new THREE.Group();
@@ -206,6 +216,13 @@ export class ModelLoader {
     );
     root.updateMatrixWorld(true);
 
+    // Compute normalized final bounding box for accurate Driver/Rider placement
+    const normBox = new THREE.Box3().setFromObject(root);
+    const normSize = new THREE.Vector3();
+    const normCenter = new THREE.Vector3();
+    normBox.getSize(normSize);
+    normBox.getCenter(normCenter);
+
     // Upgrade materials with PBR clearcoat, environment reflections & shadow casting
     const detectedCandidates = [];
     const paintMaterials = [];
@@ -214,6 +231,7 @@ export class ModelLoader {
       if (!obj.isMesh) return;
       obj.castShadow = true;
       obj.receiveShadow = true;
+      obj.frustumCulled = true;
 
       const label = `${obj.name || ''} ${obj.parent?.name || ''}`;
       if (WHEEL_NAME_RE.test(label) && !IGNORE_WHEEL_RE.test(label)) {
@@ -224,11 +242,25 @@ export class ModelLoader {
       const upgraded = mats.map((m) => {
         if (!m || !m.isMeshStandardMaterial) return m;
         const mName = `${m.name || ''} ${obj.name || ''}`;
+
+        // Strip expensive KHR_materials_transmission extra scene pass (huge FPS gain on mobile!)
+        if (m.transmission && m.transmission > 0) {
+          m.transmission = 0;
+          m.transparent = true;
+          m.opacity = Math.min(m.opacity ?? 1.0, 0.36);
+          m.roughness = Math.min(m.roughness ?? 0.08, 0.08);
+          m.metalness = 0.15;
+          m.envMapIntensity = 1.9;
+          m.depthWrite = false;
+          return m;
+        }
+
         if (GLASS_MAT_RE.test(mName)) {
           m.transparent = true;
-          if (m.opacity > 0.7) m.opacity = 0.36;
+          if (m.opacity > 0.65) m.opacity = 0.34;
           m.roughness = Math.min(m.roughness, 0.08);
           m.envMapIntensity = 2.0;
+          m.depthWrite = false;
           return m;
         }
         if (TIRE_MAT_RE.test(mName)) {
@@ -241,7 +273,7 @@ export class ModelLoader {
           m.envMapIntensity = 2.0;
           return m;
         }
-        // Upgrade painted body meshes to MeshPhysicalMaterial clearcoat
+        // Upgrade painted body meshes to MeshPhysicalMaterial clearcoat (and dispose replaced material!)
         if (!m.isMeshPhysicalMaterial && !m.map) {
           const phys = new THREE.MeshPhysicalMaterial({
             color: m.color.clone(),
@@ -252,6 +284,7 @@ export class ModelLoader {
             reflectivity: 1.0,
             envMapIntensity: spec.envMapIntensity ?? 1.6,
           });
+          m.dispose();
           paintMaterials.push(phys);
           return phys;
         }
@@ -274,6 +307,7 @@ export class ModelLoader {
       paintMaterials,
       name: spec.name || 'Custom GLB',
       isBike: Boolean(spec.isBike),
+      bounds: { box: normBox, size: normSize, center: normCenter },
     };
   }
 

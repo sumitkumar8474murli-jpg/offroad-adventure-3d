@@ -93,17 +93,12 @@ export class PostProcessingPipeline {
 
   setGraphicsPreset(preset) {
     this.preset = preset;
-    if (preset === 'low') {
+    if (preset === 'low' || preset === 'medium') {
       this.enabled = false;
       this.bloomEnabled = false;
       this.blurEnabled = false;
-    } else if (preset === 'medium') {
-      this.enabled = true;
-      this.bloomEnabled = true;
-      this.blurEnabled = false;
+      this.bloomPass.enabled = false;
       this.motionBlurPass.enabled = false;
-      this.bloomPass.enabled = true;
-      this.bloomPass.radius = 0.35;
     } else if (preset === 'high') {
       this.enabled = true;
       this.bloomEnabled = true;

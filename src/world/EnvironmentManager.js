@@ -796,48 +796,150 @@ export class EnvironmentManager {
     if (awnings.instanceColor) awnings.instanceColor.needsUpdate = true;
     this.villageInstancedGroup.add(counters, awnings);
 
-    // 3. Instanced 3D Roadside Spectators / Villagers waving gently along the market road
+    // 3. Complete Proportioned GPU-Instanced 3D Roadside Humans (head, eyes, nose, mouth, hair/cap, neck, torso, arms, hands, legs, shoes)
     const specCount = 16;
-    const torsoMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-    const headMat = new THREE.MeshStandardMaterial({ color: '#d8a682', roughness: 0.78 });
-    this.spectatorTorsos = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.24, 0.72, 4, 8), torsoMat, specCount);
-    this.spectatorHeads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.19, 10, 8), headMat, specCount);
-    this.spectatorTorsos.castShadow = true;
+    const shirtMat = new THREE.MeshStandardMaterial({ roughness: 0.78 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.88 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: '#d29c72', roughness: 0.65 });
+    const hairMat = new THREE.MeshStandardMaterial({ roughness: 0.82 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.6 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25 });
+    const mouthMat = new THREE.MeshStandardMaterial({ color: '#8f4739', roughness: 0.65 });
 
-    const outfits = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#facc15', '#475569'];
+    this.npcParts = {
+      leftLegs: new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.088, 0.54, 6, 10), pantsMat, specCount),
+      rightLegs: new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.088, 0.54, 6, 10), pantsMat, specCount),
+      leftShoes: new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.09, 0.24), shoeMat, specCount),
+      rightShoes: new THREE.InstancedMesh(new THREE.BoxGeometry(0.13, 0.09, 0.24), shoeMat, specCount),
+      torsos: new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.21, 0.36, 8, 12), shirtMat, specCount),
+      leftArms: new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.062, 0.44, 6, 10), shirtMat, specCount),
+      rightArms: new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.062, 0.44, 6, 10), shirtMat, specCount),
+      leftHands: new THREE.InstancedMesh(new THREE.SphereGeometry(0.056, 8, 8), skinMat, specCount),
+      rightHands: new THREE.InstancedMesh(new THREE.SphereGeometry(0.056, 8, 8), skinMat, specCount),
+      necks: new THREE.InstancedMesh(new THREE.CylinderGeometry(0.064, 0.072, 0.14, 10), skinMat, specCount),
+      heads: new THREE.InstancedMesh(new THREE.SphereGeometry(0.155, 14, 12), skinMat, specCount),
+      hairs: new THREE.InstancedMesh(new THREE.SphereGeometry(0.162, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat, specCount),
+      leftEyes: new THREE.InstancedMesh(new THREE.SphereGeometry(0.02, 8, 6), eyeMat, specCount),
+      rightEyes: new THREE.InstancedMesh(new THREE.SphereGeometry(0.02, 8, 6), eyeMat, specCount),
+      noses: new THREE.InstancedMesh(new THREE.ConeGeometry(0.024, 0.06, 6).rotateX(Math.PI / 2), skinMat, specCount),
+      mouths: new THREE.InstancedMesh(new THREE.BoxGeometry(0.07, 0.018, 0.02), mouthMat, specCount),
+    };
+    this.npcParts.torsos.castShadow = true;
+    this.npcParts.heads.castShadow = true;
+    this.npcParts.leftLegs.castShadow = true;
+    this.npcParts.rightLegs.castShadow = true;
+
+    const outfits = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#eab308', '#475569'];
+    const hairColors = ['#1c1917', '#3f2e21', '#27272a', '#d96c1f', '#1d4ed8', '#573b26'];
+    const skinTones = ['#d8a682', '#c68d65', '#e4ba98', '#a6724c'];
     const rng = createRng(9091);
     for (let i = 0; i < specCount; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const sx = side * (6.8 + rng() * 1.9);
       const sz = -26 + (i / specCount) * 52 + (rng() - 0.5) * 2.5;
       const sy = this.terrain.getHeightAt(sx, sz);
-      this.spectatorBaseData.push({ x: sx, y: sy, z: sz, yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2, phase: rng() * Math.PI * 2 });
-      this.spectatorTorsos.setColorAt(i, color.set(outfits[i % outfits.length]));
+      this.spectatorBaseData.push({
+        x: sx,
+        y: sy,
+        z: sz,
+        yaw: side > 0 ? -Math.PI / 2 : Math.PI / 2,
+        phase: rng() * Math.PI * 2,
+        waver: i % 3 === 0,
+        scale: 0.94 + rng() * 0.14,
+      });
+      this.npcParts.torsos.setColorAt(i, color.set(outfits[i % outfits.length]));
+      this.npcParts.leftArms.setColorAt(i, color.set(outfits[i % outfits.length]));
+      this.npcParts.rightArms.setColorAt(i, color.set(outfits[i % outfits.length]));
+      this.npcParts.hairs.setColorAt(i, color.set(hairColors[i % hairColors.length]));
+      this.npcParts.heads.setColorAt(i, color.set(skinTones[i % skinTones.length]));
+      this.npcParts.necks.setColorAt(i, color.set(skinTones[i % skinTones.length]));
+      this.npcParts.leftHands.setColorAt(i, color.set(skinTones[i % skinTones.length]));
+      this.npcParts.rightHands.setColorAt(i, color.set(skinTones[i % skinTones.length]));
+      this.npcParts.noses.setColorAt(i, color.set(skinTones[i % skinTones.length]));
     }
-    if (this.spectatorTorsos.instanceColor) this.spectatorTorsos.instanceColor.needsUpdate = true;
+    for (const part of Object.values(this.npcParts)) {
+      if (part.instanceColor) part.instanceColor.needsUpdate = true;
+      this.villageInstancedGroup.add(part);
+    }
     this._updateSpectators(0);
-    this.villageInstancedGroup.add(this.spectatorTorsos, this.spectatorHeads);
   }
 
   _updateSpectators(elapsed) {
-    if (!this.spectatorTorsos || !this.spectatorHeads) return;
+    if (!this.npcParts) return;
+    const parts = this.npcParts;
     const dummy = new THREE.Object3D();
+    const qYaw = new THREE.Quaternion();
+    const qPart = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const localPos = new THREE.Vector3();
+
+    const setPart = (mesh, idx, d, lx, ly, lz, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const s = d.scale;
+      localPos.set(lx * s, ly * s, lz * s).applyAxisAngle(up, d.yaw);
+      dummy.position.set(d.x + localPos.x, d.y + localPos.y, d.z + localPos.z);
+      qYaw.setFromAxisAngle(up, d.yaw);
+      qPart.setFromEuler(new THREE.Euler(rx, ry, rz));
+      dummy.quaternion.copy(qYaw).multiply(qPart);
+      dummy.scale.set(sx * s, sy * s, sz * s);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+    };
+
     for (let i = 0; i < this.spectatorBaseData.length; i++) {
       const d = this.spectatorBaseData[i];
-      const bob = Math.abs(Math.sin(elapsed * 2.6 + d.phase)) * 0.08;
-      dummy.position.set(d.x, d.y + 0.65 + bob, d.z);
-      dummy.rotation.set(0, d.yaw, Math.sin(elapsed * 2.1 + d.phase) * 0.05);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      this.spectatorTorsos.setMatrixAt(i, dummy.matrix);
+      const breathe = Math.sin(elapsed * 2.1 + d.phase) * 0.018;
+      const headLook = Math.sin(elapsed * 0.9 + d.phase) * 0.24;
+      const waveAngle = d.waver ? -2.35 + Math.sin(elapsed * 5.2 + d.phase) * 0.34 : -0.14;
+      const leftArmSwing = Math.sin(elapsed * 1.6 + d.phase) * 0.08;
 
-      dummy.position.set(d.x, d.y + 1.38 + bob, d.z);
-      dummy.rotation.set(0, d.yaw, 0);
-      dummy.updateMatrix();
-      this.spectatorHeads.setMatrixAt(i, dummy.matrix);
+      // Grounded legs + shoes
+      setPart(parts.leftLegs, i, d, -0.115, 0.43, 0);
+      setPart(parts.rightLegs, i, d, 0.115, 0.43, 0);
+      setPart(parts.leftShoes, i, d, -0.115, 0.045, 0.055);
+      setPart(parts.rightShoes, i, d, 0.115, 0.045, 0.055);
+
+      // Torso (subtle breathing scale/lift)
+      setPart(parts.torsos, i, d, 0, 1.08 + breathe * 0.5, 0, 0, 0, 0, 1.06, 1.0 + breathe * 0.4, 0.72);
+
+      // Left arm (relaxed) & Right arm (waves gently on every 3rd villager)
+      setPart(parts.leftArms, i, d, -0.275, 1.06 + breathe * 0.5, leftArmSwing * 0.05, leftArmSwing, 0, -0.14);
+      setPart(parts.leftHands, i, d, -0.315, 0.78 + breathe * 0.5, leftArmSwing * 0.12);
+
+      if (d.waver) {
+        const handX = 0.28 + Math.sin(-waveAngle) * 0.28;
+        const handY = 1.32 + Math.cos(-waveAngle) * 0.24;
+        setPart(parts.rightArms, i, d, 0.28 + Math.sin(-waveAngle) * 0.14, 1.31 + Math.cos(-waveAngle) * 0.12, 0.04, 0, 0, waveAngle);
+        setPart(parts.rightHands, i, d, handX, handY, 0.06);
+      } else {
+        setPart(parts.rightArms, i, d, 0.275, 1.06 + breathe * 0.5, -leftArmSwing * 0.05, -leftArmSwing, 0, 0.14);
+        setPart(parts.rightHands, i, d, 0.315, 0.78 + breathe * 0.5, -leftArmSwing * 0.12);
+      }
+
+      // Neck & sculpted Head with looking animation
+      const hy = 1.56 + breathe;
+      setPart(parts.necks, i, d, 0, 1.39 + breathe * 0.7, 0);
+      setPart(parts.heads, i, d, 0, hy, 0, 0, headLook, 0, 0.94, 1.06, 0.98);
+      setPart(parts.hairs, i, d, 0, hy + 0.02, -0.01, -0.14, headLook, 0, 0.97, 1.05, 1.0);
+
+      // Facial features rotated cleanly with headLook
+      const sinL = Math.sin(headLook);
+      const cosL = Math.cos(headLook);
+      const facePt = (fx, fy, fz) => [fx * cosL + fz * sinL, hy + fy, -fx * sinL + fz * cosL];
+
+      const [lex, ley, lez] = facePt(-0.052, 0.022, 0.138);
+      const [rex, rey, rez] = facePt(0.052, 0.022, 0.138);
+      const [nx, ny, nz] = facePt(0, -0.015, 0.16);
+      const [mx, my, mz] = facePt(0, -0.062, 0.14);
+
+      setPart(parts.leftEyes, i, d, lex, ley, lez, 0, headLook, 0);
+      setPart(parts.rightEyes, i, d, rex, rey, rez, 0, headLook, 0);
+      setPart(parts.noses, i, d, nx, ny, nz, 0, headLook, 0);
+      setPart(parts.mouths, i, d, mx, my, mz, 0, headLook, 0);
     }
-    this.spectatorTorsos.instanceMatrix.needsUpdate = true;
-    this.spectatorHeads.instanceMatrix.needsUpdate = true;
+
+    for (const part of Object.values(parts)) {
+      part.instanceMatrix.needsUpdate = true;
+    }
   }
 
   _buildZoneSignposts() {

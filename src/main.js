@@ -503,7 +503,11 @@ class OffroadGame {
   applyGraphicsPreset(preset) {
     const p = GRAPHICS_PROFILES[preset] || GRAPHICS_PROFILES.high;
     this.activeGraphics = preset;
-    const pr = Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
+    const isMobile =
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) <= 600;
+    const maxPr = isMobile ? Math.min(p.pixelRatioMax, 1.5) : p.pixelRatioMax;
+    const pr = Math.min(window.devicePixelRatio || 1, maxPr);
     this.renderer.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = p.shadows;
     this.sunLight.castShadow = p.shadows;
@@ -582,7 +586,11 @@ class OffroadGame {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const p = GRAPHICS_PROFILES[this.activeGraphics] || GRAPHICS_PROFILES.high;
-    const pr = Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
+    const isMobile =
+      window.matchMedia?.('(pointer: coarse)').matches ||
+      Math.min(window.innerWidth, window.innerHeight) <= 600;
+    const maxPr = isMobile ? Math.min(p.pixelRatioMax, 1.5) : p.pixelRatioMax;
+    const pr = Math.min(window.devicePixelRatio || 1, maxPr);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     if (this.postProcessing) {

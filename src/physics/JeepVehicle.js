@@ -530,15 +530,22 @@ export class JeepVehicle {
 
   /**
    * Asynchronously checks public/models/vehicles.json and loads real .glb models when present.
-   * Gracefully falls back to the high-detail procedural PBR models if any .glb is absent.
+   * Loads the active vehicle first for instant startup, attaches articulated 3D drivers/riders,
+   * and gracefully falls back to the procedural PBR models if any .glb is absent.
    */
   async _preloadExternalModels() {
-    for (const id of ['trail', 'crawler', 'expedition']) {
+    const order = [
+      this.vehicleModelId,
+      ...['trail', 'crawler', 'expedition'].filter((id) => id !== this.vehicleModelId),
+    ];
+    for (const id of order) {
       try {
         const loaded = await this.modelLoader.loadVehicleModel(id);
         if (loaded?.group) {
-          loaded.group.visible = false;
-          this.chassisMesh.add(loaded.group);
+          this._attachDriverToExternal(loaded, id);
+          const mountObj = loaded.leanRoot || loaded.group;
+          mountObj.visible = false;
+          this.chassisMesh.add(mountObj);
           this.externalModels[id] = loaded;
           if (this.vehicleModelId === id && !this.customGlbModel) {
             this._syncActiveModelVisibility();
@@ -547,6 +554,69 @@ export class JeepVehicle {
       } catch {
         // Silent graceful fallback to procedural model
       }
+    }
+  }
+
+  /**
+   * Positions and scales a visible 3D Driver (cars) or MotoGP Rider (Ninja H2R) relative to
+   * a normalized .glb bounding box so they always sit cleanly inside the cab or on the saddle.
+   */
+  _attachDriverToExternal(loaded, id) {
+    if (!loaded?.group || loaded.driver) return;
+    const isBike = Boolean(loaded.isBike || id === 'expedition');
+    const b = loaded.bounds;
+    const size = b?.size || new THREE.Vector3(1.9, 1.8, 4.3);
+    const center = b?.center || new THREE.Vector3(0, 0, 0);
+    const minY = b?.box?.min?.y ?? -0.96;
+
+    if (isBike) {
+      // Wrap bike + rider together in a lean pivot at ground contact so both tilt cleanly in corners
+      const leanRoot = new THREE.Group();
+      const pivotY = minY;
+      leanRoot.position.set(0, pivotY, 0);
+      loaded.group.position.y -= pivotY;
+      leanRoot.add(loaded.group);
+
+      const rider = buildSportbikeRider({ accentColor: '#59d400' });
+      const bikeScale = THREE.MathUtils.clamp(size.y / 1.18, 0.88, 1.25);
+      rider.group.scale.setScalar(bikeScale);
+      // Saddle sits slightly behind center around ~54% height above bottom tire contact
+      rider.group.position.set(
+        center.x,
+        size.y * 0.44,
+        center.z - size.z * 0.04
+      );
+      leanRoot.add(rider.group);
+
+      loaded.leanRoot = leanRoot;
+      loaded.driver = rider;
+    } else {
+      const isMojave = id === 'crawler';
+      const seatX = center.x + size.x * 0.19; // Front-left driver seat (+X)
+      const seatY = minY + size.y * (isMojave ? 0.43 : 0.42);
+      const seatZ = center.z + size.z * (isMojave ? 0.04 : -0.04);
+      const wheelZ = seatZ + 0.46;
+      const wheelY = seatY + 0.34;
+      const driver = buildCarDriver({
+        seatX,
+        seatY,
+        seatZ,
+        wheelX: seatX - 0.02,
+        wheelY,
+        wheelZ,
+        jacketColor: isMojave ? '#374151' : '#2c3e50',
+        capColor: isMojave ? '#f97316' : '#d96c1f',
+      });
+      const driverScale = THREE.MathUtils.clamp(size.y / 1.85, 0.88, 1.12);
+      driver.group.scale.setScalar(driverScale);
+      // Compensate seat offset for driverScale so hips remain exactly on seatX/Y/Z
+      driver.group.position.set(
+        seatX * (1 - driverScale),
+        seatY * (1 - driverScale),
+        seatZ * (1 - driverScale)
+      );
+      loaded.group.add(driver.group);
+      loaded.driver = driver;
     }
   }
 
@@ -566,10 +636,12 @@ export class JeepVehicle {
     if (this.ninjaModel) this.ninjaModel.group.visible = useProcedural && isBike;
 
     for (const [key, m] of Object.entries(this.externalModels)) {
-      if (m?.group) m.group.visible = Boolean(extModel && key === id);
+      const mountObj = m?.leanRoot || m?.group;
+      if (mountObj) mountObj.visible = Boolean(extModel && key === id);
     }
-    if (this.customGlbModel?.group) {
-      this.customGlbModel.group.visible = hasCustom;
+    if (this.customGlbModel) {
+      const customMount = this.customGlbModel.leanRoot || this.customGlbModel.group;
+      if (customMount) customMount.visible = hasCustom;
     }
 
     const activeExt = this.customGlbModel || extModel;
@@ -591,14 +663,17 @@ export class JeepVehicle {
     if (!prepared) return { ok: false, reason: 'Could not read .glb file' };
 
     if (this.customGlbModel) {
-      this.chassisMesh.remove(this.customGlbModel.group);
+      const oldMount = this.customGlbModel.leanRoot || this.customGlbModel.group;
+      this.chassisMesh.remove(oldMount);
+      if (this.customGlbModel.driver) this.customGlbModel.driver.dispose();
       this.modelLoader.disposeModel(this.customGlbModel);
     }
 
+    this._attachDriverToExternal(prepared, this.vehicleModelId);
     this.customGlbModel = prepared;
     this.customGlbName = file.name;
     this._externalWheelSpin = 0;
-    this.chassisMesh.add(prepared.group);
+    this.chassisMesh.add(prepared.leanRoot || prepared.group);
     this._syncActiveModelVisibility();
 
     return {
@@ -613,7 +688,9 @@ export class JeepVehicle {
    */
   clearCustomGlb() {
     if (!this.customGlbModel) return;
-    this.chassisMesh.remove(this.customGlbModel.group);
+    const oldMount = this.customGlbModel.leanRoot || this.customGlbModel.group;
+    this.chassisMesh.remove(oldMount);
+    if (this.customGlbModel.driver) this.customGlbModel.driver.dispose();
     this.modelLoader.disposeModel(this.customGlbModel);
     this.customGlbModel = null;
     this.customGlbName = '';
@@ -621,13 +698,19 @@ export class JeepVehicle {
   }
 
   /**
-   * Hides the driver/rider head during Cockpit camera mode so the view never clips the helmet.
+   * Hides the active driver/rider head during Cockpit camera mode so the view never clips the helmet.
    */
   setCockpitView(isCockpit) {
     this.isCockpitView = Boolean(isCockpit);
     if (this.tharDriver) this.tharDriver.setHeadVisible(!this.isCockpitView);
     if (this.gladiatorDriver) this.gladiatorDriver.setHeadVisible(!this.isCockpitView);
     if (this.ninjaRider) this.ninjaRider.setHeadVisible(!this.isCockpitView);
+    for (const m of Object.values(this.externalModels)) {
+      if (m?.driver) m.driver.setHeadVisible(!this.isCockpitView);
+    }
+    if (this.customGlbModel?.driver) {
+      this.customGlbModel.driver.setHeadVisible(!this.isCockpitView);
+    }
   }
 
   /**
@@ -1211,14 +1294,31 @@ export class JeepVehicle {
       }
     }
 
-    // Animate auto-detected wheels on loaded external or custom .glb / .gltf models
+    // Animate auto-detected wheels, dynamic lean, and attached 3D driver/rider on external or custom .glb models
     const activeExtModel = this.customGlbModel || this.externalModels?.[this.vehicleModelId];
-    if (activeExtModel && activeExtModel.group.visible && activeExtModel.wheelPivots.length > 0) {
-      for (const wp of activeExtModel.wheelPivots) {
-        if (wp.isFront) {
-          wp.steerPivot.rotation.y = this.steerAngle;
+    const extMount = activeExtModel?.leanRoot || activeExtModel?.group;
+    if (activeExtModel && extMount?.visible) {
+      if (activeExtModel.wheelPivots.length > 0) {
+        for (const wp of activeExtModel.wheelPivots) {
+          if (wp.isFront) {
+            wp.steerPivot.rotation.y = this.steerAngle;
+          }
+          wp.spinPivot.rotation.x += (this.forwardSpeed * dt) / Math.max(0.18, wp.radius);
         }
-        wp.spinPivot.rotation.x += (this.forwardSpeed * dt) / Math.max(0.18, wp.radius);
+      }
+      if (activeExtModel.leanRoot) {
+        const speedLean = THREE.MathUtils.clamp(totalSpeedMs / 18, 0, 1);
+        const targetLean = THREE.MathUtils.clamp(-this.steerAngle * speedLean * 0.78, -0.34, 0.34);
+        activeExtModel.leanRoot.rotation.z = THREE.MathUtils.lerp(
+          activeExtModel.leanRoot.rotation.z,
+          targetLean,
+          Math.min(1, dt * 7.5)
+        );
+        if (activeExtModel.driver) {
+          activeExtModel.driver.update(this.steerAngle, activeExtModel.leanRoot.rotation.z, dt);
+        }
+      } else if (activeExtModel.driver) {
+        activeExtModel.driver.update(this.steerAngle, dt);
       }
     }
 
@@ -1347,10 +1447,12 @@ export class JeepVehicle {
     if (this.gladiatorDriver) this.gladiatorDriver.dispose();
     if (this.ninjaRider) this.ninjaRider.dispose();
     if (this.customGlbModel && this.modelLoader) {
+      if (this.customGlbModel.driver) this.customGlbModel.driver.dispose();
       this.modelLoader.disposeModel(this.customGlbModel);
     }
     if (this.externalModels && this.modelLoader) {
       for (const m of Object.values(this.externalModels)) {
+        if (m.driver) m.driver.dispose();
         this.modelLoader.disposeModel(m);
       }
     }
