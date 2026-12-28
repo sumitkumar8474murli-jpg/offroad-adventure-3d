@@ -12,7 +12,7 @@ const DEFAULT_MANIFEST = {
       file: '/models/thar.glb',
       targetLength: 4.25,
       rotationY: 0,
-      yOffset: -0.96,
+      yOffset: 0,
       isBike: false,
       clearcoat: 1.0,
       envMapIntensity: 1.6,
@@ -22,7 +22,7 @@ const DEFAULT_MANIFEST = {
       file: '/models/gladiator.glb',
       targetLength: 5.1,
       rotationY: 0,
-      yOffset: -1.04,
+      yOffset: 0,
       isBike: false,
       clearcoat: 1.0,
       envMapIntensity: 1.6,
@@ -32,7 +32,7 @@ const DEFAULT_MANIFEST = {
       file: '/models/ninja_h2r.glb',
       targetLength: 2.48,
       rotationY: 0,
-      yOffset: -0.89,
+      yOffset: 0,
       isBike: true,
       clearcoat: 1.0,
       envMapIntensity: 1.75,
@@ -154,7 +154,7 @@ export class ModelLoader {
         name: file.name,
         targetLength: options.targetLength || (options.isBike ? 2.48 : 4.45),
         rotationY: options.rotationY || 0,
-        yOffset: options.yOffset ?? (options.isBike ? -0.89 : -0.96),
+        yOffset: options.yOffset ?? 0,
         isBike: Boolean(options.isBike),
         clearcoat: 1.0,
         envMapIntensity: 1.65,
@@ -209,18 +209,21 @@ export class ModelLoader {
     const scale = (spec.targetLength || 4.25) / maxHoriz;
     modelWrap.scale.setScalar(scale);
 
-    // Re-center X/Z and place bottom flush at spec.yOffset
+    // Compute normalized bounding box before grounding offset
+    let normBox = new THREE.Box3().setFromObject(root);
+    const normSize = new THREE.Vector3();
+    const normCenter = new THREE.Vector3();
+
+    // Place bottom of tires at EXACTLY y = 0.000 inside root so JeepVehicle.js
+    // snaps tires flush to the live Cannon-es wheel contact surface with zero gap!
     modelWrap.position.set(
       -center.x * scale,
-      -box.min.y * scale + (spec.yOffset ?? -0.96),
+      -box.min.y * scale + (spec.yOffset ?? 0),
       -center.z * scale
     );
     root.updateMatrixWorld(true);
 
-    // Compute normalized final bounding box for accurate Driver/Rider placement
-    const normBox = new THREE.Box3().setFromObject(root);
-    const normSize = new THREE.Vector3();
-    const normCenter = new THREE.Vector3();
+    normBox = new THREE.Box3().setFromObject(root);
     normBox.getSize(normSize);
     normBox.getCenter(normCenter);
 
@@ -299,8 +302,15 @@ export class ModelLoader {
       obj.material = Array.isArray(obj.material) ? upgraded : upgraded[0];
     });
 
-    // Build clean wheel pivot groups (supports both named wheel meshes & bounding-box auto-detection)
-    const wheelPivots = this._buildWheelPivots(root, detectedCandidates, spec.isBike);
+    // Build clean wheel pivot groups (supports both named wheel meshes & coaxial bounding-box auto-detection)
+    const wheelResult = this._buildWheelPivots(root, detectedCandidates, spec.isBike);
+    const wheelPivots = wheelResult.pivots;
+
+    // Refresh bounds after any horizontal bike tire-centerline alignment
+    root.updateMatrixWorld(true);
+    normBox = new THREE.Box3().setFromObject(root);
+    normBox.getSize(normSize);
+    normBox.getCenter(normCenter);
 
     // Batch non-wheel static meshes sharing the same material to slash draw calls (e.g. gladiator.glb 1075 -> ~25!)
     this._mergeStaticBodyMeshes(root, wheelPivots);
@@ -311,6 +321,8 @@ export class ModelLoader {
       paintMaterials,
       name: spec.name || 'Custom GLB',
       isBike: Boolean(spec.isBike),
+      rearContactZ: wheelResult.rearContactZ,
+      frontContactZ: wheelResult.frontContactZ,
       bounds: { box: normBox, size: normSize, center: normCenter },
     };
   }
@@ -379,89 +391,218 @@ export class ModelLoader {
   }
 
   /**
-   * Wraps each detected wheel mesh in a pivot centered on its bounding box so steering
-   * (rotation.y) and rolling (rotation.x) rotate cleanly around the true wheel hub!
+   * Wraps each detected wheel hub (including coaxial tire, rim & brake disc) in a pivot centered
+   * on the true tire axle so steering (rotation.y) and rolling (rotation.x) stay flat & wobble-free.
+   * For motorcycles, also aligns X on the tire centerline and returns exact rear/front contact Z.
    */
   _buildWheelPivots(root, namedMeshes, isBike) {
+    root.updateMatrixWorld(true);
+    const rootBox = new THREE.Box3().setFromObject(root);
+    const rootSize = new THREE.Vector3();
+    rootBox.getSize(rootSize);
+    const minY = rootBox.min.y;
+    const height = Math.max(0.5, rootSize.y);
+
     const pivots = [];
-    const uniqueObjects = new Set();
-
-    // De-duplicate meshes belonging to the same parent wheel group
-    for (const mesh of namedMeshes) {
-      if (mesh.parent && mesh.parent !== root && WHEEL_NAME_RE.test(mesh.parent.name || '')) {
-        uniqueObjects.add(mesh.parent);
-      } else {
-        uniqueObjects.add(mesh);
-      }
-    }
-
-    const targets = Array.from(uniqueObjects).slice(0, isBike ? 2 : 6);
-    if (targets.length === 0) {
-      // Fallback: find low outer cylindrical-ish meshes by bounding box
-      const fallback = [];
-      const rootBox = new THREE.Box3().setFromObject(root);
-      const minY = rootBox.min.y;
-      const height = rootBox.max.y - rootBox.min.y;
-      const tmpBox = new THREE.Box3();
-      const tmpSize = new THREE.Vector3();
-      const tmpCenter = new THREE.Vector3();
-
-      root.traverse((obj) => {
-        if (!obj.isMesh || !obj.geometry) return;
-        tmpBox.setFromObject(obj);
-        tmpBox.getSize(tmpSize);
-        tmpBox.getCenter(tmpCenter);
-        const lowEnough = tmpCenter.y < minY + height * 0.42;
-        const roundYZ = Math.abs(tmpSize.y - tmpSize.z) < Math.max(tmpSize.y, tmpSize.z) * 0.25;
-        const sizeOk = tmpSize.y > 0.28 && tmpSize.y < height * 0.72;
-        const outsideX = isBike ? Math.abs(tmpCenter.x) < 0.28 : Math.abs(tmpCenter.x) > 0.42;
-        if (lowEnough && roundYZ && sizeOk && outsideX) {
-          fallback.push(obj);
-        }
-      });
-      for (const f of fallback.slice(0, isBike ? 2 : 4)) targets.push(f);
-    }
-
-    const box = new THREE.Box3();
-    const centerWorld = new THREE.Vector3();
-    const sizeWorld = new THREE.Vector3();
+    const tmpBox = new THREE.Box3();
+    const tmpSize = new THREE.Vector3();
+    const tmpCenter = new THREE.Vector3();
     const parentMatInv = new THREE.Matrix4();
 
-    for (const target of targets) {
-      if (!target.parent) continue;
-      box.setFromObject(target);
-      box.getCenter(centerWorld);
-      box.getSize(sizeWorld);
-
-      const radius = Math.max(0.2, Math.max(sizeWorld.y, sizeWorld.z) * 0.5);
-      const rootLocalCenter = root.worldToLocal(centerWorld.clone());
+    // Helper: create one steerPivot -> spinPivot at hubWorldCenter and attach all hub meshes
+    const makeHubPivot = (hubWorldCenter, radius, meshes) => {
+      const rootLocalCenter = root.worldToLocal(hubWorldCenter.clone());
       const isFront = rootLocalCenter.z > 0.1;
 
       const steerPivot = new THREE.Group();
       const spinPivot = new THREE.Group();
       steerPivot.add(spinPivot);
 
-      const origParent = target.parent;
-      origParent.updateMatrixWorld(true);
-      parentMatInv.copy(origParent.matrixWorld).invert();
-      const localCenter = centerWorld.clone().applyMatrix4(parentMatInv);
-
-      steerPivot.position.copy(localCenter);
-      origParent.add(steerPivot);
+      root.updateMatrixWorld(true);
+      parentMatInv.copy(root.matrixWorld).invert();
+      steerPivot.position.copy(hubWorldCenter).applyMatrix4(parentMatInv);
+      root.add(steerPivot);
       steerPivot.updateMatrixWorld(true);
 
-      // Reparent target mesh onto spinPivot preserving exact world transform
-      spinPivot.attach(target);
+      for (const m of meshes) {
+        if (m && m.parent) spinPivot.attach(m);
+      }
 
       pivots.push({
         steerPivot,
         spinPivot,
         isFront,
-        radius,
+        radius: Math.max(0.18, radius),
+        localZ: rootLocalCenter.z,
       });
+    };
+
+    if (isBike) {
+      // Collect all mesh bounds once so we can pick the exact front & rear tires and coaxial parts
+      const meshEntries = [];
+      root.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry) return;
+        tmpBox.setFromObject(obj);
+        tmpBox.getSize(tmpSize);
+        tmpBox.getCenter(tmpCenter);
+        meshEntries.push({
+          mesh: obj,
+          center: tmpCenter.clone(),
+          size: tmpSize.clone(),
+          dia: Math.max(tmpSize.y, tmpSize.z),
+        });
+      });
+
+      const isTireCandidate = (e) => {
+        const lowEnough = e.center.y < minY + height * 0.48;
+        const roundYZ = Math.abs(e.size.y - e.size.z) < e.dia * 0.25;
+        const sizeOk = e.dia > 0.35 && e.dia < height * 0.72;
+        const thinX = e.size.x < 0.35;
+        const centeredX = Math.abs(e.center.x) < 0.28;
+        return lowEnough && roundYZ && sizeOk && thinX && centeredX;
+      };
+
+      let frontTire = null;
+      let rearTire = null;
+      for (const e of meshEntries) {
+        if (!isTireCandidate(e)) continue;
+        if (e.center.z > 0.1) {
+          if (!frontTire || e.dia > frontTire.dia) frontTire = e;
+        } else if (e.center.z < -0.1) {
+          if (!rearTire || e.dia > rearTire.dia) rearTire = e;
+        }
+      }
+
+      // Align bike X directly onto the tire centerline (fixes asymmetric side exhaust/chain shift)
+      if (frontTire || rearTire) {
+        const tireMeanX =
+          frontTire && rearTire
+            ? (frontTire.center.x + rearTire.center.x) * 0.5
+            : (frontTire || rearTire).center.x;
+        if (Math.abs(tireMeanX) > 0.002) {
+          for (const child of root.children) child.position.x -= tireMeanX;
+          root.updateMatrixWorld(true);
+          for (const e of meshEntries) {
+            tmpBox.setFromObject(e.mesh);
+            tmpBox.getCenter(e.center);
+            tmpBox.getSize(e.size);
+            e.dia = Math.max(e.size.y, e.size.z);
+          }
+        }
+      }
+
+      const assigned = new Set();
+      for (const tire of [frontTire, rearTire]) {
+        if (!tire) continue;
+        const hub = tire.center.clone();
+        const hubMeshes = [];
+        for (const e of meshEntries) {
+          if (assigned.has(e.mesh)) continue;
+          const distYZ = Math.hypot(e.center.y - hub.y, e.center.z - hub.z);
+          const distX = Math.abs(e.center.x - hub.x);
+          // Exclude long chain/swingarm (Object_32) and raised exhaust (Object_44)
+          if (
+            distYZ < 0.16 &&
+            distX < 0.24 &&
+            e.dia <= tire.dia * 1.04 &&
+            e.size.x <= tire.size.x * 1.28
+          ) {
+            hubMeshes.push(e.mesh);
+            assigned.add(e.mesh);
+          }
+        }
+        if (hubMeshes.length > 0) {
+          makeHubPivot(hub, tire.dia * 0.5, hubMeshes);
+        }
+      }
+    } else {
+      // Cars/SUVs: NEVER promote mesh.parent when it holds multiple wheel meshes (e.g. Gladiator Wheel1A_3D!)
+      const parentWheelCount = new Map();
+      for (const mesh of namedMeshes) {
+        if (mesh.parent) {
+          parentWheelCount.set(mesh.parent, (parentWheelCount.get(mesh.parent) || 0) + 1);
+        }
+      }
+
+      const uniqueObjects = new Set();
+      for (const mesh of namedMeshes) {
+        const pCount = mesh.parent ? parentWheelCount.get(mesh.parent) || 0 : 0;
+        if (
+          mesh.parent &&
+          mesh.parent !== root &&
+          pCount === 1 &&
+          WHEEL_NAME_RE.test(mesh.parent.name || '')
+        ) {
+          uniqueObjects.add(mesh.parent);
+        } else {
+          uniqueObjects.add(mesh);
+        }
+      }
+
+      let rawTargets = Array.from(uniqueObjects);
+      if (rawTargets.length === 0) {
+        // Fallback: find low outer wheel meshes by bounding box (e.g. thar.glb Object_XX meshes)
+        root.traverse((obj) => {
+          if (!obj.isMesh || !obj.geometry) return;
+          tmpBox.setFromObject(obj);
+          tmpBox.getSize(tmpSize);
+          tmpBox.getCenter(tmpCenter);
+          const lowEnough = tmpCenter.y < minY + height * 0.44;
+          const roundYZ = Math.abs(tmpSize.y - tmpSize.z) < Math.max(tmpSize.y, tmpSize.z) * 0.25;
+          const sizeOk = tmpSize.y > 0.28 && tmpSize.y < height * 0.72;
+          const outsideX = Math.abs(tmpCenter.x) > 0.42;
+          if (lowEnough && roundYZ && sizeOk && outsideX) {
+            rawTargets.push(obj);
+          }
+        });
+      }
+
+      // Cluster coaxial wheel parts (tire + rim + hubcap) into max 4 corner wheel hubs
+      const hubs = [];
+      for (const target of rawTargets) {
+        if (!target.parent) continue;
+        tmpBox.setFromObject(target);
+        tmpBox.getCenter(tmpCenter);
+        tmpBox.getSize(tmpSize);
+        const dia = Math.max(tmpSize.y, tmpSize.z);
+        // Skip anything spanning across multiple wheels
+        if (tmpSize.x > 1.0 || tmpSize.z > height * 0.9) continue;
+
+        let match = null;
+        for (const h of hubs) {
+          const dYZ = Math.hypot(tmpCenter.y - h.center.y, tmpCenter.z - h.center.z);
+          const dX = Math.abs(tmpCenter.x - h.center.x);
+          if (dYZ < 0.24 && dX < 0.36) {
+            match = h;
+            break;
+          }
+        }
+        if (match) {
+          match.meshes.push(target);
+          if (dia > match.maxDia) {
+            match.maxDia = dia;
+            match.center.copy(tmpCenter);
+          }
+        } else {
+          hubs.push({
+            center: tmpCenter.clone(),
+            maxDia: dia,
+            meshes: [target],
+          });
+        }
+      }
+
+      for (const h of hubs.slice(0, 6)) {
+        makeHubPivot(h.center, h.maxDia * 0.5, h.meshes);
+      }
     }
 
-    return pivots;
+    const frontPivot = pivots.find((p) => p.isFront);
+    const rearPivot = pivots.find((p) => !p.isFront);
+    const rearContactZ = rearPivot ? rearPivot.localZ : rootBox.min.z * 0.72;
+    const frontContactZ = frontPivot ? frontPivot.localZ : rootBox.max.z * 0.72;
+
+    return { pivots, rearContactZ, frontContactZ };
   }
 
   /**

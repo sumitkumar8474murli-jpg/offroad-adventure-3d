@@ -237,8 +237,8 @@ export class CameraManager {
       this._tempMatrix.lookAt(this._smoothPos, this._smoothLook, this._upVec);
       this._targetQuat.setFromRotationMatrix(this._tempMatrix);
 
-      // Apply slight FOV punch for exhilarating speed sensation
-      const targetFov = 58 + Math.min(9, vehicle.speedKmh * 0.11);
+      // Apply slight FOV punch for exhilarating speed sensation (up to 275+ KM/H)
+      const targetFov = 58 + Math.min(16, vehicle.speedKmh * 0.08);
       if (Math.abs(this.camera.fov - targetFov) > 0.05) {
         this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, targetFov, Math.min(1, dt * 4));
         this.camera.updateProjectionMatrix();

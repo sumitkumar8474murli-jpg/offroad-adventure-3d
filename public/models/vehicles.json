@@ -7,7 +7,7 @@
       "file": "/models/thar.glb",
       "targetLength": 4.25,
       "rotationY": 0,
-      "yOffset": -0.96,
+      "yOffset": 0,
       "isBike": false,
       "clearcoat": 1.0,
       "envMapIntensity": 1.6
@@ -17,7 +17,7 @@
       "file": "/models/gladiator.glb",
       "targetLength": 5.1,
       "rotationY": 0,
-      "yOffset": -1.04,
+      "yOffset": 0,
       "isBike": false,
       "clearcoat": 1.0,
       "envMapIntensity": 1.6
@@ -27,7 +27,7 @@
       "file": "/models/ninja_h2r.glb",
       "targetLength": 2.48,
       "rotationY": 0,
-      "yOffset": -0.89,
+      "yOffset": 0,
       "isBike": true,
       "clearcoat": 1.0,
       "envMapIntensity": 1.75

@@ -27,7 +27,7 @@ export class JeepVehicle {
     this.wheelWidth = 0.42;
     this.suspensionRestLength = 0.48;
     this.maxSteerAngle = 0.48;
-    this.baseMaxEngineForce = 7600; // Divided across 4 wheels for punchy AWD off-road torque
+    this.baseMaxEngineForce = 13800; // Divided across 4 wheels for punchy AWD off-road torque
 
     // Live upgrade stats applied from GarageManager
     this.stats = {
@@ -55,19 +55,21 @@ export class JeepVehicle {
     this.zone = 'VILLAGE';
     this.vehicleModelId = 'trail';
     this.vehicleBasePhysics = {
-      baseEngineForce: 7600,
-      maxSpeedMs: 25.0,
+      baseEngineForce: 13800,
+      maxSpeedMs: 39.0,
       wheelRadius: 0.54,
       wheelWidth: 0.42,
       trackX: 1.02,
       frontZ: 1.46,
       rearZ: -1.44,
       suspensionRestLength: 0.48,
-      baseGrip: 3.15,
-      mudBonus: 1.0,
-      iceBonus: 1.0,
+      baseGrip: 3.6,
+      mudBonus: 1.22,
+      iceBonus: 1.12,
       mass: 1350,
+      linearDamping: 0.04,
     };
+    this._mountBaseY = -0.14 - (0.48 - 0.058) - 0.54;
     this.surface = 'TRAIL';
     this.isBraking = false;
     this.isReversing = false;
@@ -90,7 +92,11 @@ export class JeepVehicle {
     this._mudCoinTimer = 0;
     this._isNightLighting = false;
 
-    this._spawnPos = new THREE.Vector3(0, this.terrain.getHeightAt(0, 0) + 1.55, 0);
+    this._spawnPos = new THREE.Vector3(
+      0,
+      this.terrain.getHeightAt(0, 0) + Math.abs(this._mountBaseY) + 0.14,
+      0
+    );
     this._tempVec = new THREE.Vector3();
     this._tempVec2 = new THREE.Vector3();
     this._tempForward = new CANNON.Vec3();
@@ -110,7 +116,7 @@ export class JeepVehicle {
     this.chassisBody = new CANNON.Body({
       mass: 1350,
       material: this.physicsWorld.materials.chassis,
-      linearDamping: 0.08,
+      linearDamping: 0.04,
       angularDamping: 0.28,
     });
 
@@ -334,7 +340,14 @@ export class JeepVehicle {
       }
 
       this.chassisBody.mass = phys.mass;
+      this.chassisBody.linearDamping = phys.linearDamping ?? 0.04;
       this.chassisBody.updateMassProperties();
+
+      const stiff = 42 + (this.stats?.suspensionStiffnessBonus || 0);
+      const staticSag = Math.min(phys.suspensionRestLength * 0.4, 9.82 / (4 * stiff));
+      this._mountBaseY = -0.14 - (phys.suspensionRestLength - staticSag) - phys.wheelRadius;
+      this._spawnPos.y = this.terrain.getHeightAt(0, 0) + Math.abs(this._mountBaseY) + 0.14;
+      this._syncActiveModelVisibility();
     }
 
     if (config.paint?.hex) {
@@ -350,12 +363,19 @@ export class JeepVehicle {
       this.fuelPct = Math.round((this.fuel / this.stats.fuelCapacity) * 100);
       this.outOfFuel = this.fuel <= 0.05;
 
+      const stiff = 42 + this.stats.suspensionStiffnessBonus;
       for (const wi of this.vehicle.wheelInfos) {
-        wi.suspensionStiffness = 42 + this.stats.suspensionStiffnessBonus;
+        wi.suspensionStiffness = stiff;
         wi.dampingRelaxation = 2.9 + this.stats.dampingBonus;
         wi.dampingCompression = 4.3 + this.stats.dampingBonus;
         wi.rollInfluence = Math.max(0.06, 0.14 - this.stats.rollReduction);
       }
+
+      const phys = this.vehicleBasePhysics;
+      const staticSag = Math.min(phys.suspensionRestLength * 0.4, 9.82 / (4 * stiff));
+      this._mountBaseY = -0.14 - (phys.suspensionRestLength - staticSag) - phys.wheelRadius;
+      this._spawnPos.y = this.terrain.getHeightAt(0, 0) + Math.abs(this._mountBaseY) + 0.14;
+      this._syncActiveModelVisibility();
     }
   }
 
@@ -406,23 +426,20 @@ export class JeepVehicle {
     const b = loaded.bounds;
     const size = b?.size || new THREE.Vector3(1.9, 1.8, 4.3);
     const center = b?.center || new THREE.Vector3(0, 0, 0);
-    const minY = b?.box?.min?.y ?? -0.96;
+    const minY = b?.box?.min?.y ?? 0;
 
     if (isBike) {
+      // Lean pivot sits right at the tire contact patch (y = 0 in leanRoot local space,
+      // positioned dynamically at live wheel-ground contact Y inside chassisMesh!)
       const leanRoot = new THREE.Group();
-      const pivotY = minY;
-      leanRoot.position.set(0, pivotY, 0);
-      loaded.group.position.y -= pivotY;
+      leanRoot.position.set(0, this._mountBaseY, 0);
+      loaded.group.position.y = -minY;
       leanRoot.add(loaded.group);
 
       const rider = buildSportbikeRider({ accentColor: '#59d400' });
-      const bikeScale = THREE.MathUtils.clamp(size.y / 1.18, 0.88, 1.25);
+      const bikeScale = THREE.MathUtils.clamp(size.y / 1.32, 0.85, 1.05);
       rider.group.scale.setScalar(bikeScale);
-      rider.group.position.set(
-        center.x,
-        size.y * 0.44,
-        center.z - size.z * 0.04
-      );
+      rider.group.position.set(0, size.y * 0.4, -0.08);
       leanRoot.add(rider.group);
 
       loaded.leanRoot = leanRoot;
@@ -430,7 +447,7 @@ export class JeepVehicle {
     } else {
       const isMojave = id === 'crawler';
       const seatX = center.x + size.x * 0.19;
-      const seatY = minY + size.y * (isMojave ? 0.43 : 0.42);
+      const seatY = size.y * (isMojave ? 0.42 : 0.41);
       const seatZ = center.z + size.z * (isMojave ? 0.04 : -0.04);
       const wheelZ = seatZ + 0.46;
       const wheelY = seatY + 0.34;
@@ -451,13 +468,15 @@ export class JeepVehicle {
         seatY * (1 - driverScale),
         seatZ * (1 - driverScale)
       );
+      loaded.group.position.y = -minY;
       loaded.group.add(driver.group);
       loaded.driver = driver;
     }
   }
 
   /**
-   * Ensures only the active real .glb model (custom .glb > built-in .glb) is visible.
+   * Ensures only the active real .glb model (custom .glb > built-in .glb) is visible
+   * and snaps its vertical position flush to the wheel contact plane on frame 0.
    */
   _syncActiveModelVisibility() {
     const id = this.vehicleModelId;
@@ -466,11 +485,17 @@ export class JeepVehicle {
 
     for (const [key, m] of Object.entries(this.externalModels)) {
       const mountObj = m?.leanRoot || m?.group;
-      if (mountObj) mountObj.visible = Boolean(extModel && key === id);
+      if (mountObj) {
+        mountObj.visible = Boolean(extModel && key === id);
+        if (mountObj.visible) mountObj.position.y = this._mountBaseY;
+      }
     }
     if (this.customGlbModel) {
       const customMount = this.customGlbModel.leanRoot || this.customGlbModel.group;
-      if (customMount) customMount.visible = hasCustom;
+      if (customMount) {
+        customMount.visible = hasCustom;
+        if (hasCustom) customMount.position.y = this._mountBaseY;
+      }
     }
 
     this._applyPaintTintToActiveModel();
@@ -736,8 +761,9 @@ export class JeepVehicle {
     const targetX = toSpawn ? this._spawnPos.x : this.chassisBody.position.x;
     const targetZ = toSpawn ? this._spawnPos.z : this.chassisBody.position.z;
     const groundY = this.terrain.getHeightAt(targetX, targetZ);
+    const spawnY = groundY + Math.abs(this._mountBaseY) + 0.14;
 
-    this.chassisBody.position.set(targetX, groundY + 1.55, targetZ);
+    this.chassisBody.position.set(targetX, spawnY, targetZ);
     this.chassisBody.velocity.set(0, 0, 0);
     this.chassisBody.angularVelocity.set(0, 0, 0);
 
@@ -771,14 +797,15 @@ export class JeepVehicle {
    */
   resetTo(x, z, yaw = 0, fuelPct = 100) {
     const groundY = this.terrain.getHeightAt(x, z);
-    this.chassisBody.position.set(x, groundY + 1.55, z);
+    const spawnY = groundY + Math.abs(this._mountBaseY) + 0.14;
+    this.chassisBody.position.set(x, spawnY, z);
     this.chassisBody.velocity.set(0, 0, 0);
     this.chassisBody.angularVelocity.set(0, 0, 0);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0));
     this.chassisBody.quaternion.set(q.x, q.y, q.z, q.w);
 
     // Sync mesh immediately so CameraManager.snapToVehicle aims downrange on frame 0
-    this.chassisMesh.position.set(x, groundY + 1.55, z);
+    this.chassisMesh.position.set(x, spawnY, z);
     this.chassisMesh.quaternion.copy(q);
 
     this.fuel = this.stats.fuelCapacity * (Math.max(5, Math.min(100, fuelPct)) / 100);
@@ -837,7 +864,7 @@ export class JeepVehicle {
     this.zone = this.terrain.getZoneAt(chassisX, chassisZ);
 
     // 2. Smooth speed-sensitive steering (+1 = left -> positive angle turns LEFT)
-    const speedFactor = THREE.MathUtils.clamp(1 - totalSpeedMs / 36, 0.48, 1.0);
+    const speedFactor = THREE.MathUtils.clamp(1 - totalSpeedMs / 80, 0.36, 1.0);
     const targetSteer = input.steer * this.maxSteerAngle * speedFactor * this.steeringSensitivity;
     const steerLerpSpeed = (input.steer !== 0 ? 7.5 : 10.5) * Math.max(0.75, this.steeringSensitivity);
     this.steerAngle = THREE.MathUtils.lerp(this.steerAngle, targetSteer, Math.min(1, steerLerpSpeed * dt));
@@ -941,8 +968,6 @@ export class JeepVehicle {
     }
     this._lastPosForDist.set(px, 0, pz);
     this._hasLastDistPos = true;
-    this._lastPosForDist.set(px, 0, pz);
-    this._hasLastDistPos = true;
 
     // Bonus mud-bogging coin timer
     if (this.mudFactor > 0.35 && totalSpeedMs > 2.2) {
@@ -978,8 +1003,8 @@ export class JeepVehicle {
     this.isReversing = false;
     this.handbrakeActive = input.handbrake;
 
-    const maxForwardSpeed = (this.vehicleBasePhysics?.maxSpeedMs || 24.5) + this.stats.topSpeedBonusMs;
-    const maxReverseSpeed = 9.5 + this.stats.topSpeedBonusMs * 0.3;
+    const maxForwardSpeed = (this.vehicleBasePhysics?.maxSpeedMs || 39.0) + this.stats.topSpeedBonusMs;
+    const maxReverseSpeed = 12.5 + this.stats.topSpeedBonusMs * 0.3;
     const damageFactor = this.damage >= 100 ? 0.48 : 1 - (this.damage / 100) * 0.18;
     const maxEngineForce = this.baseMaxEngineForce * this.stats.engineMultiplier * damageFactor;
     const brakeScale = this.stats.brakeMultiplier;
@@ -987,27 +1012,27 @@ export class JeepVehicle {
     if (!this.outOfFuel && input.throttle > 0.01) {
       if (this.forwardSpeed < -1.0) {
         // Rolling backwards -> brake first before surging forward
-        frontBrake = 135 * brakeScale;
-        rearBrake = 115 * brakeScale;
+        frontBrake = 155 * brakeScale;
+        rearBrake = 135 * brakeScale;
         this.isBraking = true;
       } else if (this.forwardSpeed < maxForwardSpeed) {
-        const taper = 1 - Math.pow(Math.max(0, this.forwardSpeed) / maxForwardSpeed, 1.8) * 0.65;
-        const torqueBoost = this.mudFactor > 0.2 ? 1.22 : 1.0; // Low-range 4x4 grunt in mud!
+        const taper = 1 - Math.pow(Math.max(0, this.forwardSpeed) / maxForwardSpeed, 2.2) * 0.42;
+        const torqueBoost = this.mudFactor > 0.2 ? 1.28 : 1.0; // Low-range 4x4 grunt in mud!
         engineForce = -maxEngineForce * input.throttle * taper * torqueBoost;
       }
     } else if (input.brake > 0.01) {
       if (this.forwardSpeed > 1.2) {
         // Moving forward -> apply service brakes
-        frontBrake = 148 * input.brake * brakeScale;
-        rearBrake = 128 * input.brake * brakeScale;
+        frontBrake = 165 * input.brake * brakeScale;
+        rearBrake = 145 * input.brake * brakeScale;
         this.isBraking = true;
       } else if (!this.outOfFuel && this.forwardSpeed > -maxReverseSpeed) {
         // Stopped or already moving backward -> reverse gear
         engineForce = maxEngineForce * 0.65 * input.brake;
         this.isReversing = true;
       } else {
-        frontBrake = 90;
-        rearBrake = 90;
+        frontBrake = 95;
+        rearBrake = 95;
       }
     } else if (!input.handbrake && Math.abs(this.forwardSpeed) < 0.8) {
       // Gentle hill-hold drag when idling near rest
@@ -1016,7 +1041,7 @@ export class JeepVehicle {
     }
 
     if (input.handbrake) {
-      rearBrake = 260 * brakeScale;
+      rearBrake = 280 * brakeScale;
       this.isBraking = true;
     }
 
@@ -1037,7 +1062,7 @@ export class JeepVehicle {
       this.vehicle.setBrake(i < 2 ? frontBrake : rearBrake, i);
     }
 
-    // 5. Automatic 5-speed transmission & engine RPM calculation for HUD
+    // 5. Automatic 6-speed transmission scaled dynamically to each vehicle's top speed
     const absFwd = Math.abs(this.forwardSpeed);
     if (this.outOfFuel) {
       this.gear = 'N';
@@ -1050,17 +1075,22 @@ export class JeepVehicle {
       this.rpm = 850 + input.throttle * 1200;
     } else {
       const kmh = this.forwardSpeed * 3.6;
-      if (kmh < 18) this.gear = '1';
-      else if (kmh < 34) this.gear = '2';
-      else if (kmh < 50) this.gear = '3';
-      else if (kmh < 68) this.gear = '4';
-      else this.gear = '5';
+      const topKmh = Math.max(120, maxForwardSpeed * 3.6);
+      const frac = kmh / topKmh;
+      const gearNum =
+        frac < 0.16 ? 1 : frac < 0.32 ? 2 : frac < 0.49 ? 3 : frac < 0.66 ? 4 : frac < 0.83 ? 5 : 6;
+      this.gear = String(gearNum);
 
-      const gearBands = { 1: [0, 20], 2: [16, 36], 3: [30, 52], 4: [46, 70], 5: [62, 118] };
-      const [lo, hi] = gearBands[this.gear];
-      const bandT = THREE.MathUtils.clamp((kmh - lo) / (hi - lo), 0, 1);
-      const targetRpm = 1400 + bandT * 4300 + input.throttle * 550;
-      this.rpm = THREE.MathUtils.lerp(this.rpm, Math.min(6200, targetRpm), Math.min(1, dt * 8));
+      const gearEdges = [0, 0.17, 0.33, 0.5, 0.67, 0.84, 1.05];
+      const lo = gearEdges[gearNum - 1] * topKmh;
+      const hi = gearEdges[gearNum] * topKmh;
+      const bandT = THREE.MathUtils.clamp((kmh - lo) / Math.max(1, hi - lo), 0, 1);
+      const isBikeVehicle = this.vehicleModelId === 'expedition';
+      const baseRpm = isBikeVehicle ? 2200 : 1400;
+      const spanRpm = isBikeVehicle ? 5600 : 4300;
+      const maxRpm = isBikeVehicle ? 8600 : 6400;
+      const targetRpm = baseRpm + bandT * spanRpm + input.throttle * 600;
+      this.rpm = THREE.MathUtils.lerp(this.rpm, Math.min(maxRpm, targetRpm), Math.min(1, dt * 8));
     }
 
     // 6. Sync Three.js chassis mesh, lamps, steering wheel, wheels & suspension struts
@@ -1080,11 +1110,28 @@ export class JeepVehicle {
     this.taillightMat.emissiveIntensity = this.isBraking ? 3.2 : 0.65;
     this.reverseLightMat.emissiveIntensity = this.isReversing ? 2.8 : 0.0;
 
-    // Animate auto-detected wheels, dynamic lean, and attached 3D driver/rider on real .glb models
+    // Animate auto-detected wheels, exact live ground contact, dynamic lean & attached 3D driver/rider
     const isBike = this.vehicleModelId === 'expedition';
     const activeExtModel = this.customGlbModel || this.externalModels?.[this.vehicleModelId];
     const extMount = activeExtModel?.leanRoot || activeExtModel?.group;
     if (activeExtModel && extMount?.visible) {
+      // Exact live wheel-ground contact offset (zero floating gap across bumps, slopes, ramps & upgrades!)
+      let sumBottomLocalY = 0;
+      let groundCount = 0;
+      for (let i = 0; i < 4; i++) {
+        const wi = this.vehicle.wheelInfos[i];
+        if (wi.isInContact && Number.isFinite(wi.suspensionLength)) {
+          sumBottomLocalY += -0.14 - wi.suspensionLength - wi.radius;
+          groundCount++;
+        }
+      }
+      const targetMountY = groundCount > 0 ? sumBottomLocalY / groundCount : this._mountBaseY;
+      extMount.position.y = THREE.MathUtils.lerp(
+        extMount.position.y,
+        targetMountY,
+        Math.min(1, dt * 24)
+      );
+
       if (activeExtModel.wheelPivots.length > 0) {
         for (const wp of activeExtModel.wheelPivots) {
           if (wp.isFront) {
@@ -1094,8 +1141,8 @@ export class JeepVehicle {
         }
       }
       if (activeExtModel.leanRoot) {
-        const speedLean = THREE.MathUtils.clamp(totalSpeedMs / 18, 0, 1);
-        const targetLean = THREE.MathUtils.clamp(-this.steerAngle * speedLean * 0.78, -0.34, 0.34);
+        const speedLean = THREE.MathUtils.clamp(totalSpeedMs / 24, 0, 1);
+        const targetLean = THREE.MathUtils.clamp(-this.steerAngle * speedLean * 0.85, -0.38, 0.38);
         activeExtModel.leanRoot.rotation.z = THREE.MathUtils.lerp(
           activeExtModel.leanRoot.rotation.z,
           targetLean,
@@ -1111,6 +1158,7 @@ export class JeepVehicle {
 
     // Update cannon-es wheel transforms & spawn dirt/mud/sand/water particles + tire marks
     const emitChance = totalSpeedMs > 1.8 ? Math.min(0.92, totalSpeedMs / 10) : 0;
+    const bikeRearOffset = Math.abs(activeExtModel?.rearContactZ ?? 0.92);
     for (let i = 0; i < 4; i++) {
       // Snapshot contact result BEFORE updateWheelTransform(i), because cannon-es resets
       // wi.isInContact inside its internal castRay() call during updateWheelTransform().
@@ -1125,11 +1173,11 @@ export class JeepVehicle {
 
       this.vehicle.updateWheelTransform(i);
 
-      // Tire marks & surface particles (single centered track on Ninja H2R)
+      // Tire marks & surface particles (single centered track directly from Ninja H2R rear tire contact patch)
       const emitWheel = isBike ? i === 2 : true;
       if (wasInContact && totalSpeedMs > 1.2 && emitWheel) {
-        const trackX = isBike ? this.chassisMesh.position.x - this._tempForward.x * 1.1 : hitX;
-        const trackZ = isBike ? this.chassisMesh.position.z - this._tempForward.z * 1.1 : hitZ;
+        const trackX = isBike ? this.chassisMesh.position.x - this._tempForward.x * bikeRearOffset : hitX;
+        const trackZ = isBike ? this.chassisMesh.position.z - this._tempForward.z * bikeRearOffset : hitZ;
         const hp = { x: trackX, y: hitY, z: trackZ };
         const hn = { x: normX, y: normY, z: normZ };
         const wDepth = this.terrain.getWaterDepth(hp.x, hp.z, hp.y);
