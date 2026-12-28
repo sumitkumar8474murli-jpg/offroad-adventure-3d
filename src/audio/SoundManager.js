@@ -1,3 +1,5 @@
+import { WOODEN_BRIDGE, WATERFALL_POS, UPPER_FORD } from '../world/Level1WorldData.js';
+
 const AUDIO_PREFS_KEY = 'offroad_adventure_3d_audio_v2';
 
 /**
@@ -316,11 +318,11 @@ export class SoundManager {
     if (this.waterGain && vehicle?.chassisBody) {
       const px = vehicle.chassisBody.position.x;
       const pz = vehicle.chassisBody.position.z;
-      const dBridge = Math.hypot(px - 920, pz + 1360);
-      const dWf = Math.hypot(px - 965, pz + 1720);
-      const dFord = Math.hypot(px + 1260, pz - 680);
+      const dBridge = Math.hypot(px - WOODEN_BRIDGE.x, pz - WOODEN_BRIDGE.z);
+      const dWf = Math.hypot(px - WATERFALL_POS.x, pz - WATERFALL_POS.z);
+      const dFord = Math.hypot(px - UPPER_FORD.x, pz - UPPER_FORD.z);
       const closest = Math.min(dBridge, dWf * 0.7, dFord);
-      const prox = Math.max(0, 1 - closest / 220);
+      const prox = Math.max(0, 1 - closest / 180);
       this.waterGain.gain.setTargetAtTime(prox * prox * 0.09, now, 0.25);
     }
 

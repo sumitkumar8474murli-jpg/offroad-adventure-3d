@@ -1127,3 +1127,139 @@ export function createTitaniumExhaustTexture() {
   return configureTexture(c, { repeatX: 1, repeatY: 1, isColor: true });
 }
 
+/**
+ * Seamless terracotta / slate sloped roof tile PBR set (albedo + bump + roughness maps).
+ */
+export function createRoofTilePbrSet(repeatX = 3, repeatY = 2, tintHex = '#8d3b2e') {
+  const size = 256;
+  const albedo = makeCanvas(size);
+  const bump = makeCanvas(size);
+  const rough = makeCanvas(size);
+  const aCtx = albedo.getContext('2d');
+  const bCtx = bump.getContext('2d');
+  const rCtx = rough.getContext('2d');
+
+  const base = new THREE.Color(tintHex);
+  const br = Math.round(base.r * 255);
+  const bg = Math.round(base.g * 255);
+  const bb = Math.round(base.b * 255);
+
+  aCtx.fillStyle = `rgb(${br}, ${bg}, ${bb})`;
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#555555';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#c8c8c8';
+  rCtx.fillRect(0, 0, size, size);
+
+  const rows = 8;
+  const cols = 8;
+  const rowH = size / rows;
+  const colW = size / cols;
+
+  for (let row = 0; row < rows; row++) {
+    const y = row * rowH;
+    const offset = row % 2 === 0 ? 0 : colW * 0.5;
+    for (let col = -1; col <= cols; col++) {
+      const x = col * colW + offset;
+      const v = ((row * 17 + col * 31) & 15) - 7;
+      aCtx.fillStyle = `rgb(${Math.max(20, Math.min(245, br + v * 2))}, ${Math.max(20, Math.min(245, bg + v))}, ${Math.max(20, Math.min(245, bb + v))})`;
+      aCtx.fillRect(x + 1, y + 1, colW - 2, rowH - 3);
+
+      // Curved barrel highlight
+      const grad = bCtx.createLinearGradient(x, y, x + colW, y);
+      grad.addColorStop(0.0, '#383838');
+      grad.addColorStop(0.5, '#eaeaea');
+      grad.addColorStop(1.0, '#383838');
+      bCtx.fillStyle = grad;
+      bCtx.fillRect(x + 1, y + 1, colW - 2, rowH - 3);
+
+      // Shadowed overlap lip
+      aCtx.fillStyle = 'rgba(18, 12, 10, 0.35)';
+      aCtx.fillRect(x, y + rowH - 3, colW, 3);
+      bCtx.fillStyle = '#181818';
+      bCtx.fillRect(x, y + rowH - 3, colW, 3);
+
+      const rg = Math.max(130, Math.min(230, 185 + v * 4));
+      rCtx.fillStyle = `rgb(${rg}, ${rg}, ${rg})`;
+      rCtx.fillRect(x + 1, y + 1, colW - 2, rowH - 3);
+    }
+  }
+
+  return {
+    map: configureTexture(albedo, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bump, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rough, { repeatX, repeatY, isColor: false }),
+  };
+}
+
+/**
+ * Modern village home brick + concrete plaster wall PBR set (albedo + bump + roughness maps).
+ */
+export function createBrickPlasterPbrSet(repeatX = 2, repeatY = 2, plasterHex = '#e7dfd3', brickHex = '#9e4c3b') {
+  const size = 256;
+  const albedo = makeCanvas(size);
+  const bump = makeCanvas(size);
+  const rough = makeCanvas(size);
+  const aCtx = albedo.getContext('2d');
+  const bCtx = bump.getContext('2d');
+  const rCtx = rough.getContext('2d');
+
+  // Plastered upper wall
+  aCtx.fillStyle = plasterHex;
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#929292';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#d4d4d4';
+  rCtx.fillRect(0, 0, size, size);
+
+  // Subtle trowel stucco micro-grain
+  for (let i = 0; i < 650; i++) {
+    const px = (i * 73) % size;
+    const py = (i * 137) % size;
+    const light = i % 2 === 0;
+    aCtx.fillStyle = light ? 'rgba(255,255,255,0.06)' : 'rgba(50,40,30,0.06)';
+    aCtx.fillRect(px, py, 6, 3);
+    bCtx.fillStyle = light ? 'rgba(215,215,215,0.16)' : 'rgba(80,80,80,0.16)';
+    bCtx.fillRect(px, py, 5, 3);
+  }
+
+  // Exposed brick masonry wainscoting band along bottom 30%
+  const bandTop = Math.floor(size * 0.7);
+  aCtx.fillStyle = '#c8bfb2'; // Mortar base
+  aCtx.fillRect(0, bandTop, size, size - bandTop);
+  bCtx.fillStyle = '#383838';
+  bCtx.fillRect(0, bandTop, size, size - bandTop);
+
+  const bCol = new THREE.Color(brickHex);
+  const rr = Math.round(bCol.r * 255);
+  const gg = Math.round(bCol.g * 255);
+  const bb = Math.round(bCol.b * 255);
+  const bh = 12;
+  const bw = 32;
+  for (let y = bandTop + 2; y < size; y += bh + 2) {
+    const off = (Math.floor((y - bandTop) / (bh + 2)) % 2) * 16;
+    for (let x = -16; x < size; x += bw + 2) {
+      const shade = (((x * 13 + y * 29) & 15) - 7) * 2;
+      aCtx.fillStyle = `rgb(${Math.max(30, Math.min(235, rr + shade))}, ${Math.max(20, Math.min(235, gg + shade))}, ${Math.max(20, Math.min(235, bb + shade))})`;
+      aCtx.fillRect(x + off, y, bw, bh);
+      bCtx.fillStyle = '#dadada';
+      bCtx.fillRect(x + off, y, bw, bh);
+      rCtx.fillStyle = '#ebebeb';
+      rCtx.fillRect(x + off, y, bw, bh);
+    }
+  }
+
+  // Crisp concrete trim divider line
+  aCtx.fillStyle = '#d1cac0';
+  aCtx.fillRect(0, bandTop - 4, size, 5);
+  bCtx.fillStyle = '#f0f0f0';
+  bCtx.fillRect(0, bandTop - 4, size, 5);
+
+  return {
+    map: configureTexture(albedo, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bump, { repeatX, repeatY, isColor: false }),
+    roughnessMap: configureTexture(rough, { repeatX, repeatY, isColor: false }),
+  };
+}
+
+

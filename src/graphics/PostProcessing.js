@@ -88,46 +88,62 @@ export class PostProcessingPipeline {
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
 
+    this.blurScale = 1.0;
     this.setGraphicsPreset('high');
   }
 
   setGraphicsPreset(preset, isMobile = false) {
     this.preset = preset;
-    // On mobile, keep EffectComposer/bloom/motion-blur completely OFF unless user explicitly selects Ultra / Ultra-High
+    // LOW always uses zero-overhead direct render; mobile keeps composer off on LOW/MEDIUM for locked 60 FPS
     const allowPost = isMobile
-      ? preset === 'ultra' || preset === 'ultra_high'
-      : preset === 'high' || preset === 'ultra' || preset === 'ultra_high';
+      ? preset === 'high' || preset === 'ultra' || preset === 'ultra_high'
+      : preset === 'medium' || preset === 'high' || preset === 'ultra' || preset === 'ultra_high';
+
     if (!allowPost) {
       this.enabled = false;
       this.bloomEnabled = false;
       this.blurEnabled = false;
+      this.blurScale = 0.0;
       this.bloomPass.enabled = false;
       this.motionBlurPass.enabled = false;
+    } else if (preset === 'medium') {
+      // Desktop MEDIUM: lightweight bloom + gently scaled motion blur
+      this.enabled = true;
+      this.bloomEnabled = true;
+      this.blurEnabled = true;
+      this.blurScale = 0.42;
+      this.bloomPass.enabled = true;
+      this.bloomPass.radius = 0.35;
+      this.motionBlurPass.enabled = true;
+      this.motionBlurPass.uniforms.uSamples.value = 4.0;
     } else if (preset === 'high') {
       this.enabled = true;
       this.bloomEnabled = true;
       this.blurEnabled = true;
+      this.blurScale = isMobile ? 0.48 : 0.72;
       this.bloomPass.enabled = true;
-      this.bloomPass.radius = 0.45;
+      this.bloomPass.radius = isMobile ? 0.38 : 0.48;
       this.motionBlurPass.enabled = true;
-      this.motionBlurPass.uniforms.uSamples.value = 6.0;
+      this.motionBlurPass.uniforms.uSamples.value = isMobile ? 4.0 : 6.0;
     } else if (preset === 'ultra_high') {
       this.enabled = true;
       this.bloomEnabled = true;
-      this.blurEnabled = !isMobile;
+      this.blurEnabled = true;
+      this.blurScale = isMobile ? 0.75 : 1.0;
       this.bloomPass.enabled = true;
-      this.bloomPass.radius = isMobile ? 0.42 : 0.62;
-      this.motionBlurPass.enabled = !isMobile;
-      this.motionBlurPass.uniforms.uSamples.value = isMobile ? 6.0 : 12.0;
+      this.bloomPass.radius = isMobile ? 0.45 : 0.65;
+      this.motionBlurPass.enabled = true;
+      this.motionBlurPass.uniforms.uSamples.value = isMobile ? 6.0 : 10.0;
     } else {
       // ultra
       this.enabled = true;
       this.bloomEnabled = true;
-      this.blurEnabled = !isMobile;
+      this.blurEnabled = true;
+      this.blurScale = isMobile ? 0.62 : 0.92;
       this.bloomPass.enabled = true;
-      this.bloomPass.radius = isMobile ? 0.35 : 0.55;
-      this.motionBlurPass.enabled = !isMobile;
-      this.motionBlurPass.uniforms.uSamples.value = isMobile ? 4.0 : 10.0;
+      this.bloomPass.radius = isMobile ? 0.4 : 0.56;
+      this.motionBlurPass.enabled = true;
+      this.motionBlurPass.uniforms.uSamples.value = isMobile ? 5.0 : 8.0;
     }
   }
 
@@ -147,18 +163,18 @@ export class PostProcessingPipeline {
     }
 
     if (this.bloomEnabled) {
-      const targetStrength = isDark ? 0.28 + rainIntensity * 0.08 : 0.12 + rainIntensity * 0.08;
-      const targetThreshold = isDark ? 0.78 : 0.92;
+      const targetStrength = isDark ? 0.32 + rainIntensity * 0.09 : 0.12 + rainIntensity * 0.08;
+      const targetThreshold = isDark ? 0.76 : 0.92;
       this.bloomPass.strength = THREE.MathUtils.lerp(this.bloomPass.strength, targetStrength, 0.08);
       this.bloomPass.threshold = THREE.MathUtils.lerp(this.bloomPass.threshold, targetThreshold, 0.08);
     }
 
     if (this.blurEnabled) {
-      // Blur ramps in above 32 km/h while masking out center Jeep
+      // Blur ramps in above 32 km/h while masking out center vehicle
       const targetBlur = THREE.MathUtils.clamp((speedKmh - 32) / 68, 0, 1);
       this.motionBlurPass.uniforms.uStrength.value = THREE.MathUtils.lerp(
         this.motionBlurPass.uniforms.uStrength.value,
-        targetBlur * (this.preset === 'ultra' ? 1.0 : 0.72),
+        targetBlur * this.blurScale,
         0.14
       );
       this.motionBlurPass.uniforms.uCenter.value.set(0.5, isCockpit ? 0.5 : 0.44);

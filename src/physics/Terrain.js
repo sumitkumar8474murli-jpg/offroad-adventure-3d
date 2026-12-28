@@ -7,8 +7,10 @@ import {
   WATER_LEVEL,
   UPPER_WATER_LEVEL,
   MUD_PATCHES,
+  MUD_BOUNDS,
   FLAT_TERRACES,
   WOODEN_BRIDGE,
+  WATERFALL_POS,
   ROAD_POINTS,
   START_SPAWN,
   getLowerRiverFactor,
@@ -63,7 +65,7 @@ const CHUNK_SIZE = 160; // 160x160 m chunks
 const CHUNK_SEGS = 24;  // 25x25 vertices -> ~6.67 m grid spacing (ultra-fast & seamless!)
 
 /**
- * Streaming sliding-window terrain supporting the full ~19.5 km Level 1 mountain journey
+ * Streaming sliding-window terrain supporting the 10.0 km Level 1 mountain journey
  * with constant minimal RAM (< ~15 MB) and rock-solid 60 FPS on mobile & PC.
  * Only chunks near the active vehicle exist in GPU memory and Cannon-es physics world!
  */
@@ -125,11 +127,7 @@ export class Terrain {
     const q = queryRoadAt(x, z);
     if (q.dist < 42) return q.point.zone;
     if (getLowerRiverFactor(x, z) > 0.2 || getUpperStreamFactor(x, z) > 0.2) return 'RIVER';
-    if (z > 900) return 'MOUNTAIN';
-    if (x > 600 && z < 800 && z > -1000) return 'FOREST';
-    if (x < -300 && z < -1000) return 'VILLAGE';
-    if (x < -400 && z > -950 && z < 450) return 'RESORT';
-    return 'VALLEY';
+    return q.point.zone || 'VALLEY';
   }
 
   getSandFactor() {
@@ -141,13 +139,12 @@ export class Terrain {
   }
 
   getMudFactor(x, z) {
-    // Quick bounding reject outside Stage 4 muddy zone
-    if (x < 600 || x > 2050 || z < -300 || z > 580) return 0;
+    if (x < MUD_BOUNDS.minX || x > MUD_BOUNDS.maxX || z < MUD_BOUNDS.minZ || z > MUD_BOUNDS.maxZ) return 0;
     let maxFactor = 0;
     for (const p of MUD_PATCHES) {
       const dx = x - p.x;
       const dz = z - p.z;
-      if (dx * dx + dz * dz > 500) continue;
+      if (dx * dx + dz * dz > 360) continue;
       const cos = Math.cos(-p.rotation);
       const sin = Math.sin(-p.rotation);
       const lx = dx * cos - dz * sin;
@@ -184,25 +181,24 @@ export class Terrain {
   }
 
   /**
-   * Continuous analytical heightfield covering the full 5.4×5.4 km mountain region.
+   * Continuous analytical heightfield covering the full 3.2×3.2 km mountain region (10.0 km road).
    */
   getHeightAt(x, z) {
-    // Base gentle rolling alpine valley synced with road elevation envelope
     const q = queryRoadAt(x, z);
     const roadY = q.point.y;
 
     // Dramatic background ridge & valleys away from road
     const ridges =
-      Math.sin(x * 0.0045) * Math.cos(z * 0.0042) * 28.0 +
-      Math.sin(x * 0.011 + 0.8) * Math.sin(z * 0.010 - 0.5) * 11.0 +
-      Math.cos(x * 0.025) * Math.sin(z * 0.024) * 3.2;
+      Math.sin(x * 0.0068) * Math.cos(z * 0.0062) * 20.0 +
+      Math.sin(x * 0.016 + 0.8) * Math.sin(z * 0.015 - 0.5) * 8.0 +
+      Math.cos(x * 0.032) * Math.sin(z * 0.031) * 2.4;
 
-    const farFromRoad = THREE.MathUtils.smoothstep(q.dist, q.point.halfW + 10, q.point.halfW + 95);
+    const farFromRoad = THREE.MathUtils.smoothstep(q.dist, q.point.halfW + 10, q.point.halfW + 72);
     let h = roadY + farFromRoad * ridges;
 
     // Subtle rocky bumpiness right on the Stage 5 Rocky Road surface
     if (q.point.zone === 'ROCKY' && q.dist < q.point.halfW + 2) {
-      h += Math.sin(x * 0.24) * Math.cos(z * 0.22) * 0.22;
+      h += Math.sin(x * 0.24) * Math.cos(z * 0.22) * 0.2;
     }
 
     // Flatten major plazas cleanly (Garage, Market, Rest Area, Viewpoint, Resort, Parking)
@@ -219,19 +215,19 @@ export class Terrain {
     }
 
     // Smooth road corridor tightly onto spline target elevation
-    const roadBlend = 1 - THREE.MathUtils.smoothstep(q.dist, q.point.halfW + 3.0, q.point.halfW + 22.0);
+    const roadBlend = 1 - THREE.MathUtils.smoothstep(q.dist, q.point.halfW + 3.0, q.point.halfW + 18.0);
     if (roadBlend > 0) {
       const targetRoadY =
         q.point.zone === 'ROCKY'
-          ? q.point.y + Math.sin(x * 0.22) * Math.cos(z * 0.21) * 0.2
+          ? q.point.y + Math.sin(x * 0.22) * Math.cos(z * 0.21) * 0.18
           : q.point.y;
       h = THREE.MathUtils.lerp(h, targetRoadY, roadBlend * 0.98);
     }
 
-    // Deep mud pit depressions across Stage 4 Muddy Road
+    // Mud pit depressions across Stage 4 Muddy Road
     const mud = this.getMudFactor(x, z);
     if (mud > 0) {
-      h -= mud * 0.42;
+      h -= mud * 0.36;
     }
 
     // Wide lower Flowing River channel carved beneath Wooden Bridge (water at 2.6m)
@@ -242,12 +238,12 @@ export class Terrain {
     }
 
     // Dramatic Waterfall Cliff south of the Wooden Bridge plunge pool
-    const wfCliff = Math.hypot((x - 965) / 85, (z + 1780) / 80);
+    const wfCliff = Math.hypot((x - WATERFALL_POS.x) / 60, (z - (WATERFALL_POS.z - 28)) / 56);
     if (wfCliff < 1.35) {
-      h += Math.pow(Math.max(0, 1 - wfCliff / 1.35), 1.4) * 58;
+      h += Math.pow(Math.max(0, 1 - wfCliff / 1.35), 1.4) * 42;
     }
 
-    // Upper Shallow Rocky River Crossing ford (water at 112.0m, bed ~111.35m -> 0.65m wading!)
+    // Upper Shallow Rocky River Crossing ford (0.65m wading!)
     const upperStream = getUpperStreamFactor(x, z);
     if (upperStream > 0) {
       const bedY = UPPER_WATER_LEVEL - 0.65;
@@ -501,11 +497,17 @@ export class Terrain {
     geo.setIndex(indices);
     geo.computeVertexNormals();
 
-    this.roadRibbonMat = new THREE.MeshStandardMaterial({
+    this.roadRibbonMat = new THREE.MeshPhysicalMaterial({
       vertexColors: true,
       map: this.terrainPbr.map,
-      roughness: 0.92,
-      metalness: 0.04,
+      bumpMap: this.terrainPbr.bumpMap,
+      bumpScale: 0.28,
+      roughnessMap: this.terrainPbr.roughnessMap,
+      roughness: 0.88,
+      metalness: 0.08,
+      clearcoat: 0.05,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.9,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -514,8 +516,17 @@ export class Terrain {
     const ribbon = new THREE.Mesh(geo, this.roadRibbonMat);
     ribbon.receiveShadow = true;
     ribbon.frustumCulled = false;
-    ribbon.name = 'Connected19KmRoadRibbon';
+    ribbon.name = 'Connected10KmRoadRibbon';
     this.group.add(ribbon);
+  }
+
+  setWetness(rainIntensity = 0) {
+    if (!this.roadRibbonMat) return;
+    const w = THREE.MathUtils.clamp(rainIntensity, 0, 1);
+    this.roadRibbonMat.roughness = THREE.MathUtils.lerp(0.88, 0.18, w);
+    this.roadRibbonMat.clearcoat = THREE.MathUtils.lerp(0.05, 0.92, w);
+    this.roadRibbonMat.clearcoatRoughness = THREE.MathUtils.lerp(0.22, 0.06, w);
+    this.roadRibbonMat.envMapIntensity = THREE.MathUtils.lerp(0.85, 2.2, w);
   }
 
   _buildDistantMountains() {

@@ -58,8 +58,10 @@ export class PhysicsWorld {
 
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.materials.chassis, this.materials.rock, {
-        friction: 0.3,
-        restitution: 0.15,
+        friction: 0.34,
+        restitution: 0.24,
+        contactEquationStiffness: 1e7,
+        contactEquationRelaxation: 3,
       })
     );
   }

@@ -5,16 +5,23 @@ import {
   WATER_LEVEL,
   START_SPAWN,
   FUEL_STATIONS,
+  KEY_NODES,
+  UPPER_FORD,
   ROAD_LENGTH,
   queryRoadAt,
   getRoadPointAtKm,
+  getBoundaryHalfWidth,
 } from '../world/Level1WorldData.js';
 
 export const CAREER_PROGRESS_KEY = 'offroad_adventure_3d_level1_progress_v1';
 
-function wp(stage, km, label, radius = 22.0) {
+function wp(stage, km, label, radius = 18.0) {
   const p = getRoadPointAtKm(km);
   return { stage, type: 'waypoint', x: p.x, z: p.z, label, radius };
+}
+
+function nodeKm(pt) {
+  return (queryRoadAt(pt.x, pt.z).point.distM / 1000).toFixed(1);
 }
 
 export const CAREER_LEVELS = [
@@ -24,25 +31,25 @@ export const CAREER_LEVELS = [
     title: 'The Great Mountain Journey',
     difficulty: 'Easy',
     missionType: 'Cargo Delivery',
-    targetPlaytime: '20–30 min',
+    targetPlaytime: '15–25 min',
     subtitle: `${(ROAD_LENGTH / 1000).toFixed(1)} km · 6 Stages · 15 Locations`,
-    objective: 'Load cargo at Village Garage and deliver it across 19+ km to the Mountain Resort!',
+    objective: `Load cargo at Village Garage and stay inside the road boundaries across ${(ROAD_LENGTH / 1000).toFixed(1)} km to the Mountain Resort!`,
     briefing: {
       speaker: 'Rohan · Village Dispatch',
       story:
-        'The Mountain Resort urgently needs supply crates delivered across the valley (~19.6 km!). Load the cargo at Village Garage, drive through the Village Roads, cross the 180 m Wooden Bridge over the Flowing River, brave the 5 km Green Forest & deep Muddy Road pits, conquer the multi-switchback Winding Mountain Climb & Shallow River Crossing, and park cleanly at the Mountain Resort!',
+        'The Mountain Resort urgently needs supply crates delivered across the valley (10.0 km!). Load the cargo at Village Garage, stay within the roadside guardrails/fences/curbs, cross the 104 m Wooden Bridge over the Flowing River, brave the Green Forest & Muddy Road, conquer the Winding Mountain Climb & Shallow River Crossing, and park cleanly at the Mountain Resort!',
       cargo: 'Alpine Medical & Provision Crates (4×4 Secured)',
       rewards: '1000 Coins · 500 XP · Unlocks Level 2',
       stages: [
         '1. Village Departure — Meet Rohan, load cargo & reach Village Gate',
-        '2. Village Road (~2.6 km) — Market, Houses, Farms & Crosswalks → Exit',
-        '3. Wooden Bridge & River Valley (~1.9 km) — 180 m Bridge & Waterfall',
-        '4. Deep Green Forest & Muddy Road (~4.6 km) — Trail Waypoints → Rest Area (Refuel + 50% Repair)',
-        '5. Mountain Climb & River Crossing (~8.6 km) — Hairpins, Viewpoint (Refuel + 50% Repair), Ford & Rocks',
-        '6. Resort Approach & Parking (~1.8 km) — Meet Ananya & Park inside target zone',
+        '2. Village Road (~1.3 km) — Market, Houses, Farms & Crosswalks → Exit',
+        '3. Wooden Bridge & River Valley (~1.0 km) — 104 m Bridge & Waterfall',
+        '4. Green Forest & Muddy Road (~2.4 km) — Trail Waypoints → Rest Area (Refuel + 50% Repair)',
+        '5. Mountain Climb & River Crossing (~4.4 km) — Hairpins, Viewpoint (Refuel + 50% Repair), Ford & Rocks',
+        '6. Resort Approach & Parking (~0.9 km) — Meet Ananya & Park inside target zone',
       ],
     },
-    timeLimitSec: 2700, // Generous 45-min clock for authentic 20-30 min expedition
+    timeLimitSec: 2100, // Generous 35-min clock for 10.0 km expedition
     startPos: START_SPAWN,
     timeMode: 'day',
     weatherMode: 'clear',
@@ -52,26 +59,26 @@ export const CAREER_LEVELS = [
     rewards: { xp: 500, coins: 1000 },
     checkpoints: [
       { stage: 1, type: 'cargo', x: NPC_SPOTS.cargoZone.x, z: NPC_SPOTS.cargoZone.z, label: 'Load Cargo at Village Garage', radius: 10.5 },
-      { stage: 1, type: 'gate', x: -1950, z: -1760, label: 'Village Gate (Departure)', radius: 14.0 },
-      { stage: 2, type: 'checkpoint', x: -1040, z: -1640, label: 'Village Houses & Crosswalks', radius: 18.0 },
-      { stage: 2, type: 'checkpoint', x: 260, z: -1380, label: 'Village Exit (~2.6 km)', radius: 18.0 },
-      { stage: 3, type: 'bridge', x: 1055, z: -1360, label: 'Bridge Exit (Cross 180 m Bridge)', radius: 18.0 },
-      { stage: 3, type: 'checkpoint', x: 2080, z: -900, label: 'River Valley Exit (~4.6 km)', radius: 18.0 },
-      wp(4, 5.8, 'Green Forest Trail (~5.8 km)'),
-      wp(4, 6.9, 'Muddy Road Entry (~6.9 km)'),
-      { stage: 4, type: 'checkpoint', x: 1060, z: 430, label: 'Deep Muddy Road Track (~7.5 km)', radius: 22.0 },
-      wp(4, 8.4, 'Forest Trail Bend (~8.4 km)'),
-      { stage: 4, type: 'rest', x: 2360, z: 880, label: 'Forest Rest Area (~9.2 km · Refuel + 50% Repair)', radius: 22.0, autoService: true, repairPct: 50 },
-      wp(5, 10.2, 'Lower Mountain Switchback (~10.2 km)'),
-      wp(5, 11.31, 'Mid-Climb Hairpin Turn (~11.3 km)'),
-      wp(5, 12.4, 'Alpine Hairpin Bend (~12.4 km)'),
-      wp(5, 13.5, 'Upper Ridge Climb (~13.5 km)'),
-      { stage: 5, type: 'viewpoint', x: -1240, z: 1840, label: 'Mountain Viewpoint (~14.6 km · Refuel + 50% Repair)', radius: 22.0, autoService: true, repairPct: 50 },
-      wp(5, 15.4, 'Descent to River Crossing (~15.4 km)'),
-      { stage: 5, type: 'waypoint', x: -1260, z: 680, label: 'Shallow River Crossing (~16.2 km)', radius: 24.0 },
-      wp(5, 16.95, 'Rocky Boulder Trail (~17.0 km)'),
-      { stage: 5, type: 'river_exit', x: -1940, z: -400, label: 'River Crossing & Rocky Exit (~17.8 km)', radius: 22.0 },
-      { stage: 6, type: 'resort_npc', x: -720, z: -440, label: 'Mountain Resort Gate (Meet Ananya)', radius: 20.0 },
+      { stage: 1, type: 'gate', x: KEY_NODES.villageGate.x, z: KEY_NODES.villageGate.z, label: 'Village Gate (Departure)', radius: 14.0 },
+      { stage: 2, type: 'checkpoint', x: KEY_NODES.villageHouses.x, z: KEY_NODES.villageHouses.z, label: `Village Houses & Crosswalks (~${nodeKm(KEY_NODES.villageHouses)} km)`, radius: 16.0 },
+      { stage: 2, type: 'checkpoint', x: KEY_NODES.villageExit.x, z: KEY_NODES.villageExit.z, label: `Village Exit (~${nodeKm(KEY_NODES.villageExit)} km)`, radius: 16.0 },
+      { stage: 3, type: 'bridge', x: KEY_NODES.bridgeExit.x, z: KEY_NODES.bridgeExit.z, label: 'Bridge Exit (Cross 104 m Bridge)', radius: 16.0 },
+      { stage: 3, type: 'checkpoint', x: KEY_NODES.valleyExit.x, z: KEY_NODES.valleyExit.z, label: `River Valley Exit (~${nodeKm(KEY_NODES.valleyExit)} km)`, radius: 16.0 },
+      wp(4, 2.95, 'Green Forest Trail (~3.0 km)'),
+      wp(4, 3.55, 'Muddy Road Entry (~3.6 km)'),
+      { stage: 4, type: 'checkpoint', x: KEY_NODES.mudTrack.x, z: KEY_NODES.mudTrack.z, label: `Deep Muddy Road Track (~${nodeKm(KEY_NODES.mudTrack)} km)`, radius: 18.0 },
+      wp(4, 4.28, 'Forest Trail Bend (~4.3 km)'),
+      { stage: 4, type: 'rest', x: KEY_NODES.restArea.x, z: KEY_NODES.restArea.z, label: `Forest Rest Area (~${nodeKm(KEY_NODES.restArea)} km · Refuel + 50% Repair)`, radius: 18.0, autoService: true, repairPct: 50 },
+      wp(5, 5.25, 'Lower Mountain Switchback (~5.3 km)'),
+      wp(5, 5.85, 'Mid-Climb Hairpin Turn (~5.9 km)'),
+      wp(5, 6.45, 'Alpine Hairpin Bend (~6.5 km)'),
+      wp(5, 6.95, 'Upper Ridge Climb (~7.0 km)'),
+      { stage: 5, type: 'viewpoint', x: KEY_NODES.viewpoint.x, z: KEY_NODES.viewpoint.z, label: `Mountain Viewpoint (~${nodeKm(KEY_NODES.viewpoint)} km · Refuel + 50% Repair)`, radius: 20.0, autoService: true, repairPct: 50 },
+      wp(5, 7.85, 'Descent to River Crossing (~7.9 km)'),
+      { stage: 5, type: 'waypoint', x: UPPER_FORD.x, z: UPPER_FORD.z, label: `Shallow River Crossing (~${nodeKm(UPPER_FORD)} km)`, radius: 20.0 },
+      wp(5, 8.65, 'Rocky Boulder Trail (~8.7 km)'),
+      { stage: 5, type: 'river_exit', x: KEY_NODES.rockyExit.x, z: KEY_NODES.rockyExit.z, label: `River Crossing & Rocky Exit (~${nodeKm(KEY_NODES.rockyExit)} km)`, radius: 18.0 },
+      { stage: 6, type: 'resort_npc', x: KEY_NODES.resortGate.x, z: KEY_NODES.resortGate.z, label: 'Mountain Resort Gate (Meet Ananya)', radius: 18.0 },
       { stage: 6, type: 'parking', x: NPC_SPOTS.parkingZone.x, z: NPC_SPOTS.parkingZone.z, label: 'Park Inside Glowing Parking Zone', radius: NPC_SPOTS.parkingZone.radius, isFinal: true },
     ],
   },
@@ -178,6 +185,8 @@ export class MissionManager {
     this.directionAngleRad = 0;
     this.vehicleRef = null;
     this._lastFuelRefillAt = -99;
+    this._outOfRoadSec = 0;
+    this._spawnGraceSec = 0;
 
     this._buildVisuals();
     this._buildNpcsAndCargo();
@@ -384,6 +393,8 @@ export class MissionManager {
     this.crossedShallowRiver = false;
     this.resortGreeted = false;
     this.parkHoldSec = 0;
+    this._outOfRoadSec = 0;
+    this._spawnGraceSec = 2.0;
     this.contextPrompt = null;
     this.groundCargo.visible = true;
     this.attachedCargo.visible = false;
@@ -415,6 +426,8 @@ export class MissionManager {
     this.crossedShallowRiver = Boolean(saved.crossedShallowRiver);
     this.resortGreeted = Boolean(saved.resortGreeted);
     this.parkHoldSec = 0;
+    this._outOfRoadSec = 0;
+    this._spawnGraceSec = 2.0;
     this.contextPrompt = null;
     const isLoaded = this.cargoState === 'loaded';
     this.groundCargo.visible = !isLoaded;
@@ -513,10 +526,11 @@ export class MissionManager {
     if (intensity > 0.35) this.cargoIntegrity = Math.max(25, this.cargoIntegrity - Math.round(intensity * 5));
   }
 
-  _failMission(reason) {
+  _failMission(reason, extra = {}) {
     if (this.status !== 'active') return;
     this.status = 'failed';
     this.failReason = reason;
+    this._outOfRoadSec = 0;
     this.contextPrompt = null;
     this.checkpointGroup.visible = false;
     this.arrowGroup.visible = false;
@@ -528,6 +542,8 @@ export class MissionManager {
       level: 1,
       stage: this.stageNumber,
       reason,
+      code: extra.code || null,
+      failTitle: extra.failTitle || null,
       elapsedSec: Math.round(this.elapsedTime * 10) / 10,
       cargoIntegrity: Math.round(this.cargoIntegrity),
     };
@@ -621,16 +637,14 @@ export class MissionManager {
     const vy = vehicle.chassisBody.position.y;
     const vz = vehicle.chassisBody.position.z;
 
-    // Real 180 m Wooden Bridge crossing validation
-    if (
+    // Real 104 m Wooden Bridge crossing validation
+    const onBridgeSpanX =
       vx >= WOODEN_BRIDGE.x - WOODEN_BRIDGE.length * 0.45 &&
-      vx <= WOODEN_BRIDGE.x + WOODEN_BRIDGE.length * 0.45 &&
-      Math.abs(vz - WOODEN_BRIDGE.z) < 12 &&
-      vy >= WATER_LEVEL + 2.5
-    ) {
+      vx <= WOODEN_BRIDGE.x + WOODEN_BRIDGE.length * 0.45;
+    if (onBridgeSpanX && Math.abs(vz - WOODEN_BRIDGE.z) < 12 && vy >= WATER_LEVEL + 2.5) {
       this.crossedBridgeDeck = true;
     }
-    if (vehicle.waterDepth > 0.1 && Math.hypot(vx - (-1260), vz - 680) < 42) {
+    if (vehicle.waterDepth > 0.1 && Math.hypot(vx - UPPER_FORD.x, vz - UPPER_FORD.z) < 34) {
       this.crossedShallowRiver = true;
     }
 
@@ -655,11 +669,47 @@ export class MissionManager {
     const heading = Math.atan2(f.x, f.z);
     this.directionAngleRad = Math.atan2(Math.sin(worldAngle - heading), Math.cos(worldAngle - heading));
 
-    // Smooth spline progress percentage (0%..99% across full ~19.6 km road!)
+    // Smooth spline progress percentage (0%..99% across full 10.0 km road!)
     const rq = queryRoadAt(vx, vz);
     this.progressPct = Math.min(99, Math.round(rq.point.t * 100));
 
     this.contextPrompt = null;
+
+    // Off-Road / Out-of-Bounds & Fall-off Detection synced with both-side physical road boundaries
+    if (this._spawnGraceSec > 0) {
+      this._spawnGraceSec = Math.max(0, this._spawnGraceSec - dt);
+    } else if (cp.type !== 'cargo') {
+      const boundaryHalf = getBoundaryHalfWidth(rq.point);
+      const maxOffRoadDist = boundaryHalf + 3.2;
+      const inRiverBelowBridge =
+        Math.abs(vx - WOODEN_BRIDGE.x) < WOODEN_BRIDGE.length * 0.5 &&
+        Math.abs(vz - WOODEN_BRIDGE.z) < 42 &&
+        vy < WATER_LEVEL + 0.9;
+      const fellOffTrack = vy < rq.point.y - 6.0 || inRiverBelowBridge;
+      const outsideRoad = rq.dist > maxOffRoadDist;
+
+      if (outsideRoad || fellOffTrack) {
+        this._outOfRoadSec += dt;
+        this.contextPrompt = {
+          kind: 'info',
+          text: '⚠ OUT OF ROAD! Returning to checkpoint...',
+        };
+        if (this._outOfRoadSec >= 0.35) {
+          this._failMission(
+            fellOffTrack
+              ? 'You fell off the track or bridge!'
+              : 'You went outside the road boundary limits!',
+            { code: 'out_of_road', failTitle: 'OUT OF ROAD! Mission Failed' }
+          );
+          return;
+        }
+      } else {
+        this._outOfRoadSec = Math.max(0, this._outOfRoadSec - dt * 2.0);
+        if (rq.dist > boundaryHalf + 0.4) {
+          this.contextPrompt = { kind: 'info', text: '⚠ Stay inside the road boundaries!' };
+        }
+      }
+    }
 
     if (cp.type === 'cargo') {
       if (this.distanceToNext <= cp.radius + 2.0) {
@@ -667,7 +717,7 @@ export class MissionManager {
           kind: 'cargo',
           text:
             vehicle.speedKmh <= 12
-              ? 'Rohan: "19.6 km mountain delivery ready — load crates!"'
+              ? 'Rohan: "10.0 km mountain delivery ready — load crates!"'
               : 'Slow down near the Village Garage crates to load cargo.',
           actionLabel: vehicle.speedKmh <= 12 ? 'LOAD CARGO [E / F]' : null,
         };
@@ -699,7 +749,7 @@ export class MissionManager {
 
     if (this.distanceToNext <= cp.radius) {
       if (cp.type === 'bridge' && !this.crossedBridgeDeck) {
-        this.contextPrompt = { kind: 'info', text: 'Drive across the solid 180 m Wooden Bridge deck first!' };
+        this.contextPrompt = { kind: 'info', text: 'Drive across the solid 104 m Wooden Bridge deck first!' };
         return;
       }
       let serviceInfo = null;
@@ -715,7 +765,7 @@ export class MissionManager {
         if (this.callbacks.onNpcDialog) {
           this.callbacks.onNpcDialog({
             speaker: 'Ananya · Mountain Resort',
-            message: 'Incredible 19+ km drive! Pull into the glowing Parking Area right ahead!',
+            message: 'Incredible 10.0 km drive! Pull into the glowing Parking Area right ahead!',
           });
         }
       }

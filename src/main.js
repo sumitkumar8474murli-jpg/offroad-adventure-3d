@@ -693,6 +693,7 @@ class OffroadGame {
     this.skyDome.position.copy(this.camera.position);
     if (this.weatherManager.stars) this.weatherManager.stars.position.copy(this.camera.position);
     this.weatherManager.update(this.camera.position, dt, elapsed, this._vehiclePos, this.terrain);
+    this.terrain.setWetness?.(this.weatherManager.rainIntensity);
     this.environmentManager.update(
       dt,
       elapsed,

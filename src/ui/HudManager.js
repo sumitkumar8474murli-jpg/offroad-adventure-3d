@@ -1211,7 +1211,10 @@ export class HudManager {
 
   openResultModal(result) {
     const isWin = result.status === 'completed';
-    this.elResultTitle.textContent = isWin ? 'MISSION COMPLETED!' : 'MISSION FAILED';
+    const isOutOfRoad = result.code === 'out_of_road';
+    this.elResultTitle.textContent = isWin
+      ? 'MISSION COMPLETED!'
+      : result.failTitle || 'MISSION FAILED';
     this.elResultTitle.style.color = isWin ? '#5eead4' : '#fca5a5';
 
     this.elResultContent.innerHTML = isWin
@@ -1235,7 +1238,14 @@ export class HudManager {
       `;
 
     const saved = !isWin ? this.missionManager?.getSavedProgress?.() : null;
-    this.elResultActions.innerHTML = saved
+    this.elResultActions.innerHTML = isOutOfRoad
+      ? `
+      <button id="btn-result-resume" type="button" class="menu-btn menu-btn-primary">${saved ? `Retry from Checkpoint (Stage ${saved.stage} · ${(saved.km || 0).toFixed(1)} km)` : 'Retry from Checkpoint'}</button>
+      ${saved ? '<button id="btn-result-retry" type="button" class="menu-btn">Restart Stage 1</button>' : ''}
+      <button id="btn-result-modes" type="button" class="menu-btn">Level Select</button>
+      <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
+    `
+      : saved
       ? `
       <button id="btn-result-resume" type="button" class="menu-btn menu-btn-primary">Resume Stage ${saved.stage} (${(saved.km || 0).toFixed(1)} km)</button>
       <button id="btn-result-retry" type="button" class="menu-btn">Restart Stage 1</button>
@@ -1256,10 +1266,13 @@ export class HudManager {
         if (this.callbacks.onContinueCampaign) this.callbacks.onContinueCampaign();
       });
     }
-    this.elResultActions.querySelector('#btn-result-retry').addEventListener('click', () => {
-      closeRes();
-      if (this.callbacks.onRestartRun) this.callbacks.onRestartRun();
-    });
+    const retryBtn = this.elResultActions.querySelector('#btn-result-retry');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', () => {
+        closeRes();
+        if (this.callbacks.onRestartRun) this.callbacks.onRestartRun();
+      });
+    }
     this.elResultActions.querySelector('#btn-result-modes').addEventListener('click', () => {
       closeRes();
       this.openModeModal();
@@ -1622,7 +1635,7 @@ export class HudManager {
     const size = 144;
     const cx = size * 0.5;
     const cy = size * 0.5;
-    const radarRange = 460; // 920m diameter zoomed cleanly for hairpin turns & bridge visibility!
+    const radarRange = 300; // 600m diameter zoomed cleanly for 10 km hairpin turns & bridge visibility!
     const scale = (size * 0.5) / radarRange;
 
     const px = vehicle.chassisBody.position.x;
