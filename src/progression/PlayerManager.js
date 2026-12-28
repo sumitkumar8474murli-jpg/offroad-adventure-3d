@@ -6,6 +6,7 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'cargo_loaded', name: 'Cargo Ready', desc: 'Load delivery crates at Village Garage', icon: '📦', xp: 50 },
   { id: 'mountain_journey', name: 'Mountain Courier', desc: 'Complete Level 1: The Great Mountain Journey', icon: '🏔', xp: 150 },
   { id: 'desert_rescue', name: 'Canyon Rescuer', desc: 'Complete Level 2: Desert Canyon Rescue', icon: '🏜', xp: 200 },
+  { id: 'jungle_expedition', name: 'Jungle Pathfinder', desc: 'Complete Level 3: Jungle River Expedition', icon: '🌴', xp: 250 },
   { id: 'perfect_cargo', name: 'Zero Scratch', desc: 'Deliver cargo with ≥ 95% integrity', icon: '🛡', xp: 120 },
   { id: 'big_air', name: 'Sky High', desc: 'Catch air on the trail', icon: '🚀', xp: 80 },
 ];
@@ -178,6 +179,7 @@ export class PlayerManager {
     }
     if (levelNumber === 1) this.unlockAchievement('mountain_journey');
     if (levelNumber === 2) this.unlockAchievement('desert_rescue');
+    if (levelNumber === 3) this.unlockAchievement('jungle_expedition');
     if (cargoIntegrity >= 95) this.unlockAchievement('perfect_cargo');
     this._persist();
   }

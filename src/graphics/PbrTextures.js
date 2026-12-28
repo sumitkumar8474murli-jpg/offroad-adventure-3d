@@ -1300,4 +1300,131 @@ export function createBrickPlasterPbrSet(repeatX = 2, repeatY = 2, plasterHex = 
   };
 }
 
+/**
+ * Glossy churned tropical mud PBR texture set (albedo + bump + normal + roughness + crevice AO).
+ */
+export function createMudPbrSet(repeatX = 4, repeatY = 4) {
+  const size = 256;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aoC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const aoCtx = aoC.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aoImg = aoCtx.createImageData(size, size);
+  const heights = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const macro = tileFbm(u, v, 4, 3, 521);
+      const ruts = Math.sin(u * Math.PI * 6 + macro * 2.4) * 0.5 + 0.5;
+      const micro = tileFbm(u, v, 14, 2, 709);
+      const h = macro * 0.52 + ruts * 0.25 + micro * 0.23;
+      heights[y * size + x] = h;
+      const puddle = h < 0.42 ? 1 - h / 0.42 : 0;
+      const i = (y * size + x) * 4;
+      aImg.data[i] = Math.round(54 + h * 46 - puddle * 18);
+      aImg.data[i + 1] = Math.round(39 + h * 34 - puddle * 14);
+      aImg.data[i + 2] = Math.round(24 + h * 20 - puddle * 8);
+      aImg.data[i + 3] = 255;
+
+      const b = Math.round(h * 255);
+      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = b;
+      bImg.data[i + 3] = 255;
+
+      // Low roughness in wet puddles -> glossy specular sheen; rough on clod peaks
+      const rough = Math.round(THREE.MathUtils.clamp(210 - puddle * 165 + (micro - 0.5) * 40, 34, 240));
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rough;
+      rImg.data[i + 3] = 255;
+
+      const ao = Math.round(THREE.MathUtils.clamp(142 + h * 112, 128, 255));
+      aoImg.data[i] = aoImg.data[i + 1] = aoImg.data[i + 2] = ao;
+      aoImg.data[i + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  aoCtx.putImageData(aoImg, 0, 0);
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.8, repeatX, repeatY),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    aoMap: configureTexture(aoC, { repeatX, repeatY, isColor: false }),
+  };
+}
+
+/**
+ * Mossy wet jungle rock PBR texture set (albedo + bump + normal + roughness + crevice AO).
+ */
+export function createWetRockPbrSet(repeatX = 2, repeatY = 2) {
+  const size = 256;
+  const aC = makeCanvas(size);
+  const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aoC = makeCanvas(size);
+  const aCtx = aC.getContext('2d');
+  const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const aoCtx = aoC.getContext('2d');
+  const aImg = aCtx.createImageData(size, size);
+  const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aoImg = aoCtx.createImageData(size, size);
+  const heights = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const strata = Math.sin(v * Math.PI * 8 + tileFbm(u, v, 3, 2, 137) * 3.1) * 0.5 + 0.5;
+      const detail = tileFbm(u, v, 10, 3, 409);
+      const mossMask = THREE.MathUtils.clamp((tileFbm(u, v, 6, 2, 829) - 0.54) * 3.2, 0, 1);
+      const val = strata * 0.34 + detail * 0.66;
+      heights[y * size + x] = val;
+      const i = (y * size + x) * 4;
+      const baseLum = 78 + val * 84;
+      aImg.data[i] = Math.round(THREE.MathUtils.lerp(baseLum * 0.92, 46 + val * 36, mossMask));
+      aImg.data[i + 1] = Math.round(THREE.MathUtils.lerp(baseLum * 0.98, 92 + val * 52, mossMask));
+      aImg.data[i + 2] = Math.round(THREE.MathUtils.lerp(baseLum * 0.96, 40 + val * 26, mossMask));
+      aImg.data[i + 3] = 255;
+
+      const b = Math.round(val * 255);
+      bImg.data[i] = bImg.data[i + 1] = bImg.data[i + 2] = b;
+      bImg.data[i + 3] = 255;
+
+      // Wet dark stone has glossy lower roughness; mossy patches stay matte
+      const rough = Math.round(THREE.MathUtils.lerp(92 + val * 76, 224, mossMask));
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = rough;
+      rImg.data[i + 3] = 255;
+
+      const ao = Math.round(THREE.MathUtils.clamp(124 + val * 130, 110, 255));
+      aoImg.data[i] = aoImg.data[i + 1] = aoImg.data[i + 2] = ao;
+      aoImg.data[i + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  aoCtx.putImageData(aoImg, 0, 0);
+
+  return {
+    map: configureTexture(aC, { repeatX, repeatY, isColor: true }),
+    bumpMap: configureTexture(bC, { repeatX, repeatY, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.5, repeatX, repeatY),
+    roughnessMap: configureTexture(rC, { repeatX, repeatY, isColor: false }),
+    aoMap: configureTexture(aoC, { repeatX, repeatY, isColor: false }),
+  };
+}
+
+
 

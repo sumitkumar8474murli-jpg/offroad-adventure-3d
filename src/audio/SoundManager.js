@@ -353,19 +353,29 @@ export class SoundManager {
       );
     }
 
-    // 3. Flowing River / Waterfall proximity roar (Level 1 only)
+    // 3. Flowing River / Waterfall proximity roar (Level 1 & Level 3)
     if (this.waterGain && vehicle?.chassisBody) {
       if (isDesert) {
         this.waterGain.gain.setTargetAtTime(0, now, 0.25);
       } else {
         const px = vehicle.chassisBody.position.x;
         const pz = vehicle.chassisBody.position.z;
-        const dBridge = Math.hypot(px - WOODEN_BRIDGE.x, pz - WOODEN_BRIDGE.z);
-        const dWf = Math.hypot(px - WATERFALL_POS.x, pz - WATERFALL_POS.z);
-        const dFord = Math.hypot(px - UPPER_FORD.x, pz - UPPER_FORD.z);
-        const closest = Math.min(dBridge, dWf * 0.7, dFord);
-        const prox = Math.max(0, 1 - closest / 180);
-        this.waterGain.gain.setTargetAtTime(prox * prox * 0.09, now, 0.25);
+        const landmarks = vehicle.terrain?.getSoundLandmarks?.();
+        let closest;
+        if (Array.isArray(landmarks) && landmarks.length > 0) {
+          closest = Infinity;
+          for (const lm of landmarks) {
+            const d = Math.hypot(px - lm.x, pz - lm.z) * (lm.weight || 1);
+            if (d < closest) closest = d;
+          }
+        } else {
+          const dBridge = Math.hypot(px - WOODEN_BRIDGE.x, pz - WOODEN_BRIDGE.z);
+          const dWf = Math.hypot(px - WATERFALL_POS.x, pz - WATERFALL_POS.z);
+          const dFord = Math.hypot(px - UPPER_FORD.x, pz - UPPER_FORD.z);
+          closest = Math.min(dBridge, dWf * 0.7, dFord);
+        }
+        const prox = Math.max(0, 1 - closest / 200);
+        this.waterGain.gain.setTargetAtTime(prox * prox * 0.1, now, 0.25);
       }
     }
 

@@ -1087,20 +1087,23 @@ export class HudManager {
   }
 
   _getLatestSavedCheckpoint() {
-    let s1 = null;
-    let s2 = null;
-    try {
-      const r1 = localStorage.getItem('offroad_adventure_3d_level1_progress_v1');
-      const r2 = localStorage.getItem('offroad_adventure_3d_level2_progress_v1');
-      if (r1) s1 = JSON.parse(r1);
-      if (r2) s2 = JSON.parse(r2);
-    } catch {}
-    if (s1 && s1.checkpointIndex >= 1 && s2 && s2.checkpointIndex >= 1) {
-      return (s2.savedAt || 0) >= (s1.savedAt || 0) ? s2 : s1;
+    const keys = [
+      'offroad_adventure_3d_level1_progress_v1',
+      'offroad_adventure_3d_level2_progress_v1',
+      'offroad_adventure_3d_level3_progress_v1',
+    ];
+    let best = null;
+    for (const k of keys) {
+      try {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        const s = JSON.parse(raw);
+        if (s && s.checkpointIndex >= 1 && (!best || (s.savedAt || 0) >= (best.savedAt || 0))) {
+          best = s;
+        }
+      } catch {}
     }
-    if (s2 && s2.checkpointIndex >= 1) return s2;
-    if (s1 && s1.checkpointIndex >= 1) return s1;
-    return this.missionManager?.getSavedProgress?.() || null;
+    return best || this.missionManager?.getSavedProgress?.() || null;
   }
 
   openModeModal() {
@@ -1683,9 +1686,10 @@ export class HudManager {
       getWaterFactor: getWaterChannelFactor,
     };
     const isDesert = mapData.theme === 'desert';
+    const isJungle = mapData.theme === 'jungle';
 
     // Theme-matched radar background
-    ctx.fillStyle = isDesert ? '#4a3520' : '#243526';
+    ctx.fillStyle = isDesert ? '#4a3520' : isJungle ? '#123326' : '#243526';
     ctx.fillRect(0, 0, size, size);
 
     // Subtle radar grid rings

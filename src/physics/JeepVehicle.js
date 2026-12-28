@@ -964,11 +964,17 @@ export class JeepVehicle {
       }
     }
 
-    // Gentle shallow-water wading drag
+    // Gentle shallow-water wading drag + optional flowing river current push (Level 3)
     if (this.waterDepth > 0.12 && onGround > 0) {
       const waterDamp = Math.max(0.82, 1 - this.waterDepth * 0.95 * dt);
       v.x *= waterDamp;
       v.z *= waterDamp;
+      const current = this.terrain?.getWaterCurrentAt?.(chassisX, chassisZ);
+      if (current && (current.x || current.z)) {
+        const pushScale = Math.min(1.0, this.waterDepth * 1.15) * dt;
+        v.x += current.x * pushScale;
+        v.z += current.z * pushScale;
+      }
     }
 
     // Big-air jump detection + surface badge readout
