@@ -116,7 +116,12 @@ function createDefaultSave() {
       fuel: 1,
     },
     settings: {
-      graphics: 'high', // 'low' | 'medium' | 'high' | 'ultra'
+      graphics:
+        typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)').matches ||
+          Math.min(window.innerWidth, window.innerHeight) <= 768)
+          ? 'low'
+          : 'medium', // 'low' | 'medium' | 'high' | 'ultra'
       timeMode: 'day',  // 'auto' | 'sunrise' | 'day' | 'sunset' | 'night'
       weather: 'clear', // 'clear' | 'cloudy' | 'rain' | 'heavy_rain' | 'snow' | 'fog'
       cameraSensitivity: 1.0,

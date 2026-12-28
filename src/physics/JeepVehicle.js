@@ -4,14 +4,6 @@ import {
   createSoftParticleTexture,
   createHeadlightBeamMaterial,
 } from '../graphics/PbrTextures.js';
-import {
-  createVehicleMaterialPack,
-  buildOffRoadWheelGeometries,
-  createOffRoadWheelMesh,
-  buildMahindraTharModel,
-  buildJeepGladiatorMojaveModel,
-  buildKawasakiNinjaH2RModel,
-} from '../graphics/VehicleModels.js';
 import { ModelLoader } from '../graphics/ModelLoader.js';
 import { buildCarDriver, buildSportbikeRider } from '../graphics/DriverCharacter.js';
 
@@ -205,21 +197,6 @@ export class JeepVehicle {
     this.chassisMesh = new THREE.Group();
     this.scene.add(this.chassisMesh);
 
-    this.bodyPaintMat = new THREE.MeshPhysicalMaterial({
-      color: '#d96c1f', // High-gloss Metallic Clearcoat Paint
-      roughness: 0.18,
-      metalness: 0.65,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      reflectivity: 1.0,
-      envMapIntensity: 1.6,
-    });
-
-    // Shared PBR material pack consuming all procedural UV textures
-    this.vehicleMatPack = createVehicleMaterialPack(this.bodyPaintMat);
-    this.rimMat = this.vehicleMatPack.materials.rimMat;
-    this.beadlockMat = this.vehicleMatPack.materials.beadlockMat;
-
     // Shared emissive light materials driven by headlights toggle, braking, reversing & night mode
     this.headlightMat = new THREE.MeshStandardMaterial({
       color: '#fffef0',
@@ -245,77 +222,15 @@ export class JeepVehicle {
       emissiveIntensity: 1.8,
     });
 
-    const sharedLights = {
-      headlightMat: this.headlightMat,
-      taillightMat: this.taillightMat,
-      reverseLightMat: this.reverseLightMat,
-      lightBarMat: this.lightBarMat,
-    };
-
-    // Build shared high-poly 64-segment tire + rim geometries once for lean GPU memory
-    this.wheelGeos = buildOffRoadWheelGeometries(this.wheelRadius, this.wheelWidth);
-
-    // 1. Mahindra Thar 4x4 (ID: 'trail') + Articulated 3D Driver
-    this.tharModel = buildMahindraTharModel(
-      this.vehicleMatPack.materials,
-      sharedLights,
-      this.wheelGeos
-    );
-    this.tharDriver = buildCarDriver({
-      seatX: 0.42,
-      seatY: 0.32,
-      seatZ: -0.34,
-      wheelX: 0.39,
-      wheelY: 0.68,
-      wheelZ: 0.14,
-      jacketColor: '#2c3e50',
-      capColor: '#d96c1f',
-    });
-    this.tharModel.group.add(this.tharDriver.group);
-    this.chassisMesh.add(this.tharModel.group);
-
-    // 2. Jeep Gladiator Mojave (ID: 'crawler') + Articulated 3D Driver
-    this.gladiatorModel = buildJeepGladiatorMojaveModel(
-      this.vehicleMatPack.materials,
-      sharedLights,
-      this.wheelGeos
-    );
-    this.gladiatorDriver = buildCarDriver({
-      seatX: 0.43,
-      seatY: 0.32,
-      seatZ: -0.2,
-      wheelX: 0.39,
-      wheelY: 0.68,
-      wheelZ: 0.22,
-      jacketColor: '#374151',
-      capColor: '#f97316',
-    });
-    this.gladiatorModel.group.add(this.gladiatorDriver.group);
-    this.gladiatorModel.group.visible = false;
-    this.chassisMesh.add(this.gladiatorModel.group);
-
-    // 3. Kawasaki Ninja H2R (ID: 'expedition') + Aerodynamic 3D Racing Rider
-    this.ninjaModel = buildKawasakiNinjaH2RModel(
-      this.vehicleMatPack.materials,
-      sharedLights
-    );
-    this.ninjaRider = buildSportbikeRider({ accentColor: '#59d400' });
-    this.ninjaModel.leanGroup.add(this.ninjaRider.group);
-    this.ninjaModel.group.visible = false;
-    this.chassisMesh.add(this.ninjaModel.group);
-
-    // External .glb / .gltf Loader (auto-loads public/models/*.glb if present, else procedural fallback)
+    // External .glb / .gltf Loader — ONLY real .glb models (thar.glb, gladiator.glb, ninja_h2r.glb)
+    // with attached articulated 3D drivers/riders are loaded and rendered.
     this.modelLoader = new ModelLoader();
     this.externalModels = {};
     this.customGlbModel = null;
     this.customGlbName = '';
     this.isCockpitView = false;
-    this._externalWheelSpin = 0;
+    this.activePaintHex = null;
     this._preloadExternalModels();
-
-    this.steeringWheelPivot = this.tharModel.steeringWheelPivot;
-    this.shifterMesh = this.tharModel.shifterMesh;
-    this._motoWheelSpin = 0;
 
     // Dual-layer volumetric headlight SpotLights + Inner Core & Outer Haze Cones
     this.headlights = [];
@@ -324,11 +239,11 @@ export class JeepVehicle {
     this.beamMat = createHeadlightBeamMaterial('#fff4d0', 0.22); // Outer atmospheric haze
     this.beamCoreMat = createHeadlightBeamMaterial('#fffbe8', 0.34); // Tight bright inner core
 
-    const outerConeGeo = new THREE.ConeGeometry(2.35, 16.5, 24, 1, true);
+    const outerConeGeo = new THREE.ConeGeometry(2.35, 16.5, 18, 1, true);
     outerConeGeo.translate(0, -8.25, 0);
     outerConeGeo.rotateX(-Math.PI / 2);
 
-    const innerConeGeo = new THREE.ConeGeometry(1.05, 13.0, 20, 1, true);
+    const innerConeGeo = new THREE.ConeGeometry(1.05, 13.0, 14, 1, true);
     innerConeGeo.translate(0, -6.5, 0);
     innerConeGeo.rotateX(-Math.PI / 2);
 
@@ -358,78 +273,22 @@ export class JeepVehicle {
   }
 
   _buildModelVariantAddons() {
-    // Full high-poly models are built in _buildVisualChassis via VehicleModels.js.
+    // Removed: only real .glb models (thar.glb, gladiator.glb, ninja_h2r.glb) are used.
   }
 
   _buildVisualWheels() {
-    const shockMat = new THREE.MeshStandardMaterial({
-      color: '#f97316',
-      roughness: 0.24,
-      metalness: 0.72,
-      envMapIntensity: 1.4,
-    });
-    this.shockMat = shockMat;
-
+    // Removed: wheels are loaded & auto-detected directly from the real .glb models.
     this.wheelMeshes = [];
-    this.wheelCalipers = [];
     this.shockMeshes = [];
-    this.wheelSpokeConfigs = [];
-
-    // Register spare wheel spoke groups so Garage wheel customization updates them too!
-    if (this.tharModel?.spareSpokeGroup) {
-      this.wheelSpokeConfigs.push({ group: this.tharModel.spareSpokeGroup, count: 5 });
-      this._populateSpokes(this.tharModel.spareSpokeGroup, 5);
-    }
-    if (this.gladiatorModel?.bedSpareSpokeGroup) {
-      this.wheelSpokeConfigs.push({ group: this.gladiatorModel.bedSpareSpokeGroup, count: 5 });
-      this._populateSpokes(this.gladiatorModel.bedSpareSpokeGroup, 5);
-    }
-
-    for (let i = 0; i < 4; i++) {
-      const isLeft = i % 2 === 0;
-      const wObj = createOffRoadWheelMesh(this.wheelGeos, this.vehicleMatPack.materials, {
-        isLeft,
-        caliperMat: this.vehicleMatPack.materials.caliperRed,
-      });
-
-      this.wheelSpokeConfigs.push({ group: wObj.spokeGroup, count: 5 });
-      this._populateSpokes(wObj.spokeGroup, 5);
-
-      this.scene.add(wObj.group);
-      this.wheelMeshes.push(wObj.group);
-      this.wheelCalipers.push(wObj.caliper);
-
-      // Visible coil-over suspension strut connecting wheel well mount to wheel hub
-      const shockGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 10);
-      const shock = new THREE.Mesh(shockGeo, shockMat);
-      shock.castShadow = true;
-      this.scene.add(shock);
-      this.shockMeshes.push(shock);
-    }
-  }
-
-  _populateSpokes(group, spokeCount) {
-    while (group.children.length > 0) {
-      const child = group.children[0];
-      child.geometry.dispose();
-      group.remove(child);
-    }
-    const geo = new THREE.BoxGeometry(0.052, spokeCount >= 7 ? 0.05 : 0.072, this.wheelRadius * 0.94);
-    for (let s = 0; s < spokeCount; s++) {
-      const spoke = new THREE.Mesh(geo, this.rimMat);
-      spoke.rotation.x = (s / spokeCount) * Math.PI * 2;
-      group.add(spoke);
-    }
   }
 
   /**
-   * Applies vehicle model kit (Mahindra Thar 4x4, Jeep Gladiator Mojave, Kawasaki Ninja H2R),
-   * paint color, wheel style, and performance upgrade stats from GarageManager.
+   * Applies active .glb vehicle model (Mahindra Thar 4x4, Jeep Gladiator Mojave, Kawasaki Ninja H2R),
+   * paint tint (when paintMaterials are detected), and performance upgrade stats from GarageManager.
    */
   applyGarageConfig(config) {
     if (!config) return;
 
-    // 1. Switch High-Poly 3D Vehicle Model
     if (config.vehicle && config.vehicle.physics) {
       const v = config.vehicle;
       const phys = v.physics;
@@ -440,13 +299,6 @@ export class JeepVehicle {
       this.baseMaxEngineForce = phys.baseEngineForce;
 
       this._syncActiveModelVisibility();
-
-      // Active steering wheel pivot for Cockpit view animation
-      if (this.tharModel && v.id === 'trail') {
-        this.steeringWheelPivot = this.tharModel.steeringWheelPivot;
-      } else if (this.gladiatorModel && isMojave) {
-        this.steeringWheelPivot = this.gladiatorModel.steeringWheelPivot;
-      }
 
       // Reposition headlights & volumetric cones to match active vehicle nose
       const lampOffsets = isBike
@@ -470,19 +322,8 @@ export class JeepVehicle {
         if (this.headlightBeams[h * 2 + 1]) this.headlightBeams[h * 2 + 1].position.set(o.x, o.y, o.z);
       }
 
-      // Caliper color: Mojave orange on Gladiator, Brembo red on Thar
-      if (this.wheelCalipers && this.vehicleMatPack) {
-        const calMat = isMojave
-          ? this.vehicleMatPack.materials.orangeAccent
-          : this.vehicleMatPack.materials.caliperRed;
-        for (const c of this.wheelCalipers) c.material = calMat;
-      }
-
-      // Scale & align physics wheels
-      const wheelScale = phys.wheelRadius / this.wheelRadius;
-      const widthScale = phys.wheelWidth / this.wheelWidth;
+      // Align physics wheels
       for (let i = 0; i < 4; i++) {
-        this.wheelMeshes[i].scale.set(widthScale, wheelScale, wheelScale);
         const wi = this.vehicle.wheelInfos[i];
         wi.radius = phys.wheelRadius;
         wi.suspensionRestLength = phys.suspensionRestLength;
@@ -496,19 +337,9 @@ export class JeepVehicle {
       this.chassisBody.updateMassProperties();
     }
 
-    if (config.paint && this.bodyPaintMat) {
-      this.bodyPaintMat.color.set(config.paint.hex);
-    }
-
-    if (config.wheel && this.rimMat && this.beadlockMat) {
-      this.rimMat.color.set(config.wheel.rimColor);
-      this.beadlockMat.color.set(config.wheel.accentColor);
-      for (const cfg of this.wheelSpokeConfigs) {
-        if (cfg.count !== config.wheel.spokes) {
-          this._populateSpokes(cfg.group, config.wheel.spokes);
-          cfg.count = config.wheel.spokes;
-        }
-      }
+    if (config.paint?.hex) {
+      this.activePaintHex = config.paint.hex;
+      this._applyPaintTintToActiveModel();
     }
 
     if (config.stats) {
@@ -528,10 +359,18 @@ export class JeepVehicle {
     }
   }
 
+  _applyPaintTintToActiveModel() {
+    if (!this.activePaintHex) return;
+    const active = this.customGlbModel || this.externalModels?.[this.vehicleModelId];
+    if (!active?.paintMaterials?.length) return;
+    for (const mat of active.paintMaterials) {
+      if (mat?.color) mat.color.set(this.activePaintHex);
+    }
+  }
+
   /**
-   * Asynchronously checks public/models/vehicles.json and loads real .glb models when present.
-   * Loads the active vehicle first for instant startup, attaches articulated 3D drivers/riders,
-   * and gracefully falls back to the procedural PBR models if any .glb is absent.
+   * Asynchronously checks public/models/vehicles.json and loads the 3 real .glb models.
+   * Loads the active vehicle first for instant startup and attaches articulated 3D drivers/riders.
    */
   async _preloadExternalModels() {
     const order = [
@@ -552,7 +391,7 @@ export class JeepVehicle {
           }
         }
       } catch {
-        // Silent graceful fallback to procedural model
+        // Ignore individual model errors without crashing the app
       }
     }
   }
@@ -570,7 +409,6 @@ export class JeepVehicle {
     const minY = b?.box?.min?.y ?? -0.96;
 
     if (isBike) {
-      // Wrap bike + rider together in a lean pivot at ground contact so both tilt cleanly in corners
       const leanRoot = new THREE.Group();
       const pivotY = minY;
       leanRoot.position.set(0, pivotY, 0);
@@ -580,7 +418,6 @@ export class JeepVehicle {
       const rider = buildSportbikeRider({ accentColor: '#59d400' });
       const bikeScale = THREE.MathUtils.clamp(size.y / 1.18, 0.88, 1.25);
       rider.group.scale.setScalar(bikeScale);
-      // Saddle sits slightly behind center around ~54% height above bottom tire contact
       rider.group.position.set(
         center.x,
         size.y * 0.44,
@@ -592,7 +429,7 @@ export class JeepVehicle {
       loaded.driver = rider;
     } else {
       const isMojave = id === 'crawler';
-      const seatX = center.x + size.x * 0.19; // Front-left driver seat (+X)
+      const seatX = center.x + size.x * 0.19;
       const seatY = minY + size.y * (isMojave ? 0.43 : 0.42);
       const seatZ = center.z + size.z * (isMojave ? 0.04 : -0.04);
       const wheelZ = seatZ + 0.46;
@@ -609,7 +446,6 @@ export class JeepVehicle {
       });
       const driverScale = THREE.MathUtils.clamp(size.y / 1.85, 0.88, 1.12);
       driver.group.scale.setScalar(driverScale);
-      // Compensate seat offset for driverScale so hips remain exactly on seatX/Y/Z
       driver.group.position.set(
         seatX * (1 - driverScale),
         seatY * (1 - driverScale),
@@ -621,19 +457,12 @@ export class JeepVehicle {
   }
 
   /**
-   * Ensures only the active model (custom .glb > external .glb > procedural PBR) is visible
-   * and toggles the 4 procedural wheel/shock meshes appropriately.
+   * Ensures only the active real .glb model (custom .glb > built-in .glb) is visible.
    */
   _syncActiveModelVisibility() {
     const id = this.vehicleModelId;
-    const isBike = id === 'expedition';
     const hasCustom = Boolean(this.customGlbModel);
     const extModel = !hasCustom ? this.externalModels[id] : null;
-    const useProcedural = !hasCustom && !extModel;
-
-    if (this.tharModel) this.tharModel.group.visible = useProcedural && id === 'trail';
-    if (this.gladiatorModel) this.gladiatorModel.group.visible = useProcedural && id === 'crawler';
-    if (this.ninjaModel) this.ninjaModel.group.visible = useProcedural && isBike;
 
     for (const [key, m] of Object.entries(this.externalModels)) {
       const mountObj = m?.leanRoot || m?.group;
@@ -644,13 +473,7 @@ export class JeepVehicle {
       if (customMount) customMount.visible = hasCustom;
     }
 
-    const activeExt = this.customGlbModel || extModel;
-    const hideProceduralWheels = isBike || Boolean(activeExt && activeExt.wheelPivots.length >= 2);
-    for (let i = 0; i < 4; i++) {
-      if (this.wheelMeshes[i]) this.wheelMeshes[i].visible = !hideProceduralWheels;
-      if (this.shockMeshes[i]) this.shockMeshes[i].visible = !hideProceduralWheels;
-    }
-
+    this._applyPaintTintToActiveModel();
     this.setCockpitView(this.isCockpitView);
   }
 
@@ -702,9 +525,6 @@ export class JeepVehicle {
    */
   setCockpitView(isCockpit) {
     this.isCockpitView = Boolean(isCockpit);
-    if (this.tharDriver) this.tharDriver.setHeadVisible(!this.isCockpitView);
-    if (this.gladiatorDriver) this.gladiatorDriver.setHeadVisible(!this.isCockpitView);
-    if (this.ninjaRider) this.ninjaRider.setHeadVisible(!this.isCockpitView);
     for (const m of Object.values(this.externalModels)) {
       if (m?.driver) m.driver.setHeadVisible(!this.isCockpitView);
     }
@@ -1260,41 +1080,8 @@ export class JeepVehicle {
     this.taillightMat.emissiveIntensity = this.isBraking ? 3.2 : 0.65;
     this.reverseLightMat.emissiveIntensity = this.isReversing ? 2.8 : 0.0;
 
-    // Animated cockpit steering wheel & gear shifter (cars) + Ninja H2R fork/wheel/lean animation
+    // Animate auto-detected wheels, dynamic lean, and attached 3D driver/rider on real .glb models
     const isBike = this.vehicleModelId === 'expedition';
-    if (this.steeringWheelPivot && !isBike) {
-      this.steeringWheelPivot.rotation.z = -this.steerAngle * 3.4;
-    }
-    if (this.shifterMesh && !isBike) {
-      const shifterTarget = this.gear === 'R' ? -0.22 : this.gear === 'N' ? 0 : 0.16;
-      this.shifterMesh.rotation.x = THREE.MathUtils.lerp(this.shifterMesh.rotation.x, shifterTarget, Math.min(1, dt * 10));
-    }
-    if (this.tharDriver && this.tharModel?.group.visible) {
-      this.tharDriver.update(this.steerAngle, dt);
-    }
-    if (this.gladiatorDriver && this.gladiatorModel?.group.visible) {
-      this.gladiatorDriver.update(this.steerAngle, dt);
-    }
-    if (isBike && this.ninjaModel) {
-      const rEff = 0.36 * 1.22;
-      this._motoWheelSpin += (this.forwardSpeed * dt) / rEff;
-      this.ninjaModel.frontWheelMesh.rotation.x = this._motoWheelSpin;
-      this.ninjaModel.rearWheelMesh.rotation.x = this._motoWheelSpin;
-      this.ninjaModel.frontForkPivot.rotation.y = this.steerAngle * 0.72;
-      // Realistic hyperbike lean into corners proportional to steerAngle * speed
-      const speedLean = THREE.MathUtils.clamp(totalSpeedMs / 18, 0, 1);
-      const targetLean = THREE.MathUtils.clamp(-this.steerAngle * speedLean * 0.78, -0.34, 0.34);
-      this.ninjaModel.leanGroup.rotation.z = THREE.MathUtils.lerp(
-        this.ninjaModel.leanGroup.rotation.z,
-        targetLean,
-        Math.min(1, dt * 7.5)
-      );
-      if (this.ninjaRider) {
-        this.ninjaRider.update(this.steerAngle, this.ninjaModel.leanGroup.rotation.z, dt);
-      }
-    }
-
-    // Animate auto-detected wheels, dynamic lean, and attached 3D driver/rider on external or custom .glb models
     const activeExtModel = this.customGlbModel || this.externalModels?.[this.vehicleModelId];
     const extMount = activeExtModel?.leanRoot || activeExtModel?.group;
     if (activeExtModel && extMount?.visible) {
@@ -1322,7 +1109,7 @@ export class JeepVehicle {
       }
     }
 
-    // Sync wheels + coil-over suspension struts + spawn dirt/mud/sand/water particles & tire marks
+    // Update cannon-es wheel transforms & spawn dirt/mud/sand/water particles + tire marks
     const emitChance = totalSpeedMs > 1.8 ? Math.min(0.92, totalSpeedMs / 10) : 0;
     for (let i = 0; i < 4; i++) {
       // Snapshot contact result BEFORE updateWheelTransform(i), because cannon-es resets
@@ -1337,28 +1124,8 @@ export class JeepVehicle {
       const normZ = wi.raycastResult.hitNormalWorld.z;
 
       this.vehicle.updateWheelTransform(i);
-      const t = wi.worldTransform;
-      const mesh = this.wheelMeshes[i];
-      mesh.position.set(t.position.x, t.position.y, t.position.z);
-      mesh.quaternion.set(t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w);
 
-      // Update visible coil-over shock strut connecting wheel well to hub
-      const mountWorld = this._tempVec.copy(this.wheelMountLocal[i]);
-      mountWorld.applyQuaternion(this.chassisMesh.quaternion).add(this.chassisMesh.position);
-      const hubWorld = this._tempVec2.set(t.position.x, t.position.y + 0.05, t.position.z);
-      const len = mountWorld.distanceTo(hubWorld);
-
-      const shock = this.shockMeshes[i];
-      shock.position.copy(mountWorld).add(hubWorld).multiplyScalar(0.5);
-      shock.scale.set(1, Math.max(0.15, len), 1);
-      this._tempQuat.setFromUnitVectors(
-        new THREE.Vector3(0, 1, 0),
-        mountWorld.sub(hubWorld).normalize()
-      );
-      shock.quaternion.copy(this._tempQuat);
-
-      // Tire marks & surface particles (water spray, mud splashes, golden sand plumes, dust)
-      // For the 2-wheel Kawasaki Ninja H2R, emit a single centered rear track instead of dual wide 4x4 tracks!
+      // Tire marks & surface particles (single centered track on Ninja H2R)
       const emitWheel = isBike ? i === 2 : true;
       if (wasInContact && totalSpeedMs > 1.2 && emitWheel) {
         const trackX = isBike ? this.chassisMesh.position.x - this._tempForward.x * 1.1 : hitX;
@@ -1376,13 +1143,8 @@ export class JeepVehicle {
           const markKind =
             mudVal > 0.12 ? 'mud' : sandVal > 0.2 ? 'sand' : isSnowZone ? 'snow' : 'trail';
           this._stampTireMark(isBike ? 0 : i, hp, hn, markKind, yaw);
-          if (isBike) {
-            const lastIdx = (this._tireMarkIdx - 1 + this.maxTireMarks) % this.maxTireMarks;
-            this.tireMarks[lastIdx].scale.set(0.42, 1, 1);
-          } else {
-            const lastIdx = (this._tireMarkIdx - 1 + this.maxTireMarks) % this.maxTireMarks;
-            this.tireMarks[lastIdx].scale.set(1, 1, 1);
-          }
+          const lastIdx = (this._tireMarkIdx - 1 + this.maxTireMarks) % this.maxTireMarks;
+          this.tireMarks[lastIdx].scale.set(isBike ? 0.42 : 1, 1, 1);
         }
 
         if ((isBike || i >= 2 || mudVal > 0.2 || wDepth > 0.12 || this.isSkidding) && Math.random() < emitChance * dt * (this.isSkidding ? 64 : 48) * this.particleDensity) {
@@ -1432,7 +1194,7 @@ export class JeepVehicle {
   }
 
   /**
-   * Returns world position and quaternion of the Jeep chassis.
+   * Returns world position and quaternion of the vehicle chassis.
    */
   getWorldTransform(posOut, quatOut) {
     posOut.copy(this.chassisMesh.position);
@@ -1440,12 +1202,9 @@ export class JeepVehicle {
   }
 
   /**
-   * Releases shared particle, tire-mark, wheel geometry, and PBR texture/material resources.
+   * Releases loaded .glb models, drivers, lights, particle, and tire-mark resources.
    */
   dispose() {
-    if (this.tharDriver) this.tharDriver.dispose();
-    if (this.gladiatorDriver) this.gladiatorDriver.dispose();
-    if (this.ninjaRider) this.ninjaRider.dispose();
     if (this.customGlbModel && this.modelLoader) {
       if (this.customGlbModel.driver) this.customGlbModel.driver.dispose();
       this.modelLoader.disposeModel(this.customGlbModel);
@@ -1456,13 +1215,6 @@ export class JeepVehicle {
         this.modelLoader.disposeModel(m);
       }
     }
-    if (this.vehicleMatPack) this.vehicleMatPack.dispose();
-    if (this.wheelGeos) {
-      for (const val of Object.values(this.wheelGeos)) {
-        if (val && typeof val.dispose === 'function') val.dispose();
-      }
-    }
-    if (this.bodyPaintMat) this.bodyPaintMat.dispose();
     if (this.headlightMat) this.headlightMat.dispose();
     if (this.taillightMat) this.taillightMat.dispose();
     if (this.reverseLightMat) this.reverseLightMat.dispose();

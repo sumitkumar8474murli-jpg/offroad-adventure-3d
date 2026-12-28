@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const DEFAULT_MANIFEST = {
   version: 1,
@@ -301,6 +302,9 @@ export class ModelLoader {
     // Build clean wheel pivot groups (supports both named wheel meshes & bounding-box auto-detection)
     const wheelPivots = this._buildWheelPivots(root, detectedCandidates, spec.isBike);
 
+    // Batch non-wheel static meshes sharing the same material to slash draw calls (e.g. gladiator.glb 1075 -> ~25!)
+    this._mergeStaticBodyMeshes(root, wheelPivots);
+
     return {
       group: root,
       wheelPivots,
@@ -309,6 +313,69 @@ export class ModelLoader {
       isBike: Boolean(spec.isBike),
       bounds: { box: normBox, size: normSize, center: normCenter },
     };
+  }
+
+  _mergeStaticBodyMeshes(root, wheelPivots) {
+    const protectedMeshes = new Set();
+    for (const wp of wheelPivots) {
+      wp.steerPivot.traverse((o) => {
+        if (o.isMesh) protectedMeshes.add(o);
+      });
+    }
+
+    root.updateMatrixWorld(true);
+    const rootInv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const relMat = new THREE.Matrix4();
+    const buckets = new Map();
+
+    root.traverse((obj) => {
+      if (!obj.isMesh || protectedMeshes.has(obj) || obj.isSkinnedMesh) return;
+      if (Array.isArray(obj.material) || !obj.geometry?.attributes?.position) return;
+      const mat = obj.material;
+      const attrs = Object.keys(obj.geometry.attributes).sort().join(',');
+      const key = `${mat.uuid}|${attrs}|${obj.castShadow ? 1 : 0}`;
+      if (!buckets.has(key)) buckets.set(key, { mat, castShadow: obj.castShadow, meshes: [] });
+      buckets.get(key).meshes.push(obj);
+    });
+
+    for (const { mat, castShadow, meshes } of buckets.values()) {
+      if (meshes.length < 2) continue;
+      const geos = [];
+      let allIndexed = true;
+      let anyIndexed = false;
+      for (const m of meshes) {
+        if (m.geometry.index) anyIndexed = true;
+        else allIndexed = false;
+      }
+      const convertToNonIndexed = anyIndexed && !allIndexed;
+
+      for (const m of meshes) {
+        let g = m.geometry.clone();
+        relMat.multiplyMatrices(rootInv, m.matrixWorld);
+        g.applyMatrix4(relMat);
+        if (convertToNonIndexed && g.index) {
+          const nonIdx = g.toNonIndexed();
+          g.dispose();
+          g = nonIdx;
+        }
+        geos.push(g);
+      }
+
+      const merged = mergeGeometries(geos, false);
+      for (const g of geos) g.dispose();
+      if (!merged) continue;
+
+      const batchMesh = new THREE.Mesh(merged, mat);
+      batchMesh.castShadow = castShadow;
+      batchMesh.receiveShadow = true;
+      batchMesh.frustumCulled = true;
+      root.add(batchMesh);
+
+      for (const m of meshes) {
+        if (m.parent) m.parent.remove(m);
+        m.geometry?.dispose();
+      }
+    }
   }
 
   /**

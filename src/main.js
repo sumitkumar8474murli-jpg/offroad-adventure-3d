@@ -17,11 +17,18 @@ import { PostProcessingPipeline } from './graphics/PostProcessing.js';
 import './styles.css';
 
 const GRAPHICS_PROFILES = {
-  low: { pixelRatioMax: 1.0, shadows: false, shadowSize: 512, far: 300, particleDensity: 0.35 },
-  medium: { pixelRatioMax: 1.35, shadows: true, shadowSize: 1024, far: 380, particleDensity: 0.65 },
-  high: { pixelRatioMax: 1.75, shadows: true, shadowSize: 2048, far: 480, particleDensity: 0.9 },
-  ultra: { pixelRatioMax: 2.0, shadows: true, shadowSize: 4096, far: 560, particleDensity: 1.0 },
+  low: { pixelRatioMax: 1.0, shadows: false, shadowSize: 512, far: 280, particleDensity: 0.35 },
+  medium: { pixelRatioMax: 1.25, shadows: true, shadowSize: 512, far: 360, particleDensity: 0.6 },
+  high: { pixelRatioMax: 1.5, shadows: true, shadowSize: 1024, far: 440, particleDensity: 0.85 },
+  ultra: { pixelRatioMax: 2.0, shadows: true, shadowSize: 1024, far: 520, particleDensity: 1.0 },
 };
+
+function isMobileDevice() {
+  return (
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    Math.min(window.innerWidth, window.innerHeight) <= 768
+  );
+}
 
 function updateLoadingScreen(pct, statusText) {
   const fill = document.getElementById('loading-bar-fill');
@@ -159,9 +166,12 @@ class OffroadGame {
     updateLoadingScreen(15, 'Initializing 3D renderer...');
 
     const initVp = getLogicalViewport();
+    this.isMobile = isMobileDevice();
+    this._fpsFrames = 0;
+    this._fpsAccum = 0;
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      antialias: !this.isMobile,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -501,18 +511,16 @@ class OffroadGame {
   }
 
   applyGraphicsPreset(preset) {
-    const p = GRAPHICS_PROFILES[preset] || GRAPHICS_PROFILES.high;
+    const p = GRAPHICS_PROFILES[preset] || GRAPHICS_PROFILES.low;
     this.activeGraphics = preset;
-    const isMobile =
-      window.matchMedia?.('(pointer: coarse)').matches ||
-      Math.min(window.innerWidth, window.innerHeight) <= 600;
-    const maxPr = isMobile ? Math.min(p.pixelRatioMax, 1.5) : p.pixelRatioMax;
-    const pr = Math.min(window.devicePixelRatio || 1, maxPr);
+    this.isMobile = isMobileDevice();
+    const pr = this.isMobile ? 1.0 : Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
+    const targetShadowSize = this.isMobile ? 512 : Math.min(1024, p.shadowSize);
     this.renderer.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = p.shadows;
     this.sunLight.castShadow = p.shadows;
-    if (this.sunLight.shadow.mapSize.width !== p.shadowSize) {
-      this.sunLight.shadow.mapSize.set(p.shadowSize, p.shadowSize);
+    if (this.sunLight.shadow.mapSize.width !== targetShadowSize) {
+      this.sunLight.shadow.mapSize.set(targetShadowSize, targetShadowSize);
       if (this.sunLight.shadow.map) {
         this.sunLight.shadow.map.dispose();
         this.sunLight.shadow.map = null;
@@ -520,11 +528,11 @@ class OffroadGame {
     }
     this.camera.far = p.far;
     this.camera.updateProjectionMatrix();
-    this.environmentManager.setGraphicsPreset(preset);
+    this.environmentManager.setGraphicsPreset(preset, this.isMobile);
     this.weatherManager.setGraphicsPreset(preset);
     if (this.postProcessing) {
       const vp = getLogicalViewport();
-      this.postProcessing.setGraphicsPreset(preset);
+      this.postProcessing.setGraphicsPreset(preset, this.isMobile);
       this.postProcessing.setSize(vp.w, vp.h, pr);
     }
     if (this.jeep) this.jeep.setParticleDensity(p.particleDensity);
@@ -559,8 +567,9 @@ class OffroadGame {
 
     const sun = new THREE.DirectionalLight('#fff2d4', 2.25);
     sun.position.set(38, 44, 52);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.castShadow = !this.isMobile;
+    const initShadow = this.isMobile ? 512 : 1024;
+    sun.shadow.mapSize.set(initShadow, initShadow);
     sun.shadow.camera.near = 5;
     sun.shadow.camera.far = 175;
     const d = 48;
@@ -585,12 +594,9 @@ class OffroadGame {
     const { w, h } = getLogicalViewport();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const p = GRAPHICS_PROFILES[this.activeGraphics] || GRAPHICS_PROFILES.high;
-    const isMobile =
-      window.matchMedia?.('(pointer: coarse)').matches ||
-      Math.min(window.innerWidth, window.innerHeight) <= 600;
-    const maxPr = isMobile ? Math.min(p.pixelRatioMax, 1.5) : p.pixelRatioMax;
-    const pr = Math.min(window.devicePixelRatio || 1, maxPr);
+    const p = GRAPHICS_PROFILES[this.activeGraphics] || GRAPHICS_PROFILES.low;
+    this.isMobile = isMobileDevice();
+    const pr = this.isMobile ? 1.0 : Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h, false);
     if (this.postProcessing) {
@@ -600,8 +606,18 @@ class OffroadGame {
 
   _tick() {
     this._rafId = requestAnimationFrame(() => this._tick());
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const rawDt = this.clock.getDelta();
+    const dt = Math.min(rawDt, 0.05);
     const elapsed = this.clock.elapsedTime;
+
+    // Live FPS Counter (updated every ~350ms for crisp readable readout)
+    this._fpsFrames++;
+    this._fpsAccum += rawDt;
+    if (this._fpsAccum >= 0.35) {
+      this.hud.setFps(this._fpsFrames / this._fpsAccum);
+      this._fpsFrames = 0;
+      this._fpsAccum = 0;
+    }
     const isPlaying = this.gameMode === 'playing';
     const isPaused = this.gameMode === 'paused';
 

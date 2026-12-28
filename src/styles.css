@@ -2413,3 +2413,60 @@ html.is-rotated-landscape .garage-drawer {
   background: rgba(239, 68, 68, 0.25);
   border-color: rgba(239, 68, 68, 0.6);
 }
+
+/* Live FPS Counter Badge */
+.fps-counter {
+  position: fixed;
+  top: 8px;
+  left: 10px;
+  z-index: 90;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(12, 16, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
+#hud-layer[data-mode="playing"] .fps-counter,
+#hud-layer[data-mode="paused"] .fps-counter {
+  top: 50px;
+  left: auto;
+  right: 10px;
+}
+
+.fps-counter.is-good {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.fps-counter.is-mid {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.fps-counter.is-low {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+html.is-rotated-landscape .fps-counter {
+  position: absolute;
+  top: 6px;
+}
+
+html.is-rotated-landscape #hud-layer[data-mode="playing"] .fps-counter,
+html.is-rotated-landscape #hud-layer[data-mode="paused"] .fps-counter {
+  top: 46px;
+  left: auto;
+  right: 8px;
+}
+
+

@@ -107,6 +107,9 @@ export class HudManager {
 
   _render() {
     this.container.innerHTML = `
+      <!-- ===== LIVE FPS COUNTER ===== -->
+      <div id="fps-counter" class="fps-counter is-good" aria-live="off">60 FPS</div>
+
       <!-- ===== MAIN MENU OVERLAY ===== -->
       <section id="main-menu-overlay" class="screen-overlay menu-overlay" aria-label="Main Menu">
         <div class="menu-card">
@@ -1720,5 +1723,17 @@ export class HudManager {
     }
 
     this._drawMinimap(vehicle);
+  }
+
+  setFps(fps) {
+    if (!this._elFps) {
+      this._elFps = this.container.querySelector('#fps-counter');
+    }
+    if (!this._elFps) return;
+    const val = Math.max(1, Math.round(fps));
+    this._elFps.textContent = `${val} FPS`;
+    this._elFps.classList.toggle('is-good', val >= 50);
+    this._elFps.classList.toggle('is-mid', val >= 30 && val < 50);
+    this._elFps.classList.toggle('is-low', val < 30);
   }
 }
