@@ -950,12 +950,14 @@ export class HudManager {
       const val = Number(this.elMusicSlider.value);
       this.soundManager.unlock();
       this.soundManager.setMusicVolume(val / 100);
+      this.garageManager.updateSetting('musicVolume', val / 100);
       this._syncAudioControls();
     });
     this.elVolumeSlider.addEventListener('input', () => {
       const val = Number(this.elVolumeSlider.value);
       this.soundManager.unlock();
       this.soundManager.setSfxVolume(val / 100);
+      this.garageManager.updateSetting('sfxVolume', val / 100);
       this._syncAudioControls();
     });
     this.elDialogMuteBtn.addEventListener('click', () => {
@@ -1084,16 +1086,33 @@ export class HudManager {
     }, 5200);
   }
 
+  _getLatestSavedCheckpoint() {
+    let s1 = null;
+    let s2 = null;
+    try {
+      const r1 = localStorage.getItem('offroad_adventure_3d_level1_progress_v1');
+      const r2 = localStorage.getItem('offroad_adventure_3d_level2_progress_v1');
+      if (r1) s1 = JSON.parse(r1);
+      if (r2) s2 = JSON.parse(r2);
+    } catch {}
+    if (s1 && s1.checkpointIndex >= 1 && s2 && s2.checkpointIndex >= 1) {
+      return (s2.savedAt || 0) >= (s1.savedAt || 0) ? s2 : s1;
+    }
+    if (s2 && s2.checkpointIndex >= 1) return s2;
+    if (s1 && s1.checkpointIndex >= 1) return s1;
+    return this.missionManager?.getSavedProgress?.() || null;
+  }
+
   openModeModal() {
     const p = this.playerManager.getSummary();
-    const saved = this.missionManager?.getSavedProgress?.();
+    const saved = this._getLatestSavedCheckpoint();
     this.elModeContent.innerHTML = `
       ${saved ? `
         <div class="mode-section-label">SAVED CHECKPOINT</div>
         <div class="mode-alt-grid" style="margin-bottom:10px">
           <button type="button" id="btn-mode-resume" class="mode-card">
             <div class="mode-card-top">
-              <div><strong>Continue Level 1 · Stage ${saved.stage}/6 (${(saved.km || 0).toFixed(1)} km)</strong><small>Last reached: ${saved.label}</small></div>
+              <div><strong>Continue Level ${saved.level || 1} · Stage ${saved.stage}/6 (${(saved.km || 0).toFixed(1)} km)</strong><small>Last reached: ${saved.label}</small></div>
               <span class="mode-badge">RESUME</span>
             </div>
           </button>
@@ -1105,11 +1124,18 @@ export class HudManager {
           const unlocked = lvl.level <= p.unlockedCareerLevel;
           const completed = p.completedLevels.includes(lvl.level);
           const bestCargo = p.bestCargoByLevel?.[lvl.level];
-          const badge = completed ? 'DONE' : unlocked ? 'UNLOCKED' : 'LOCKED';
+          const badge = completed
+            ? 'DONE'
+            : unlocked
+            ? lvl.comingSoon
+              ? 'UNLOCKED · SOON'
+              : 'UNLOCKED'
+            : 'LOCKED';
+          const isSavedThis = saved && Number(saved.level || 1) === lvl.level;
           return `
             <button type="button" class="mode-card ${unlocked ? '' : 'is-locked'} ${completed ? 'is-done' : ''}" data-career-level="${lvl.level}" ${unlocked ? '' : 'disabled'}>
               <div class="mode-card-top">
-                <div><strong>Level ${lvl.level} – ${lvl.title}</strong><small>${lvl.level === 1 && saved ? 'Starts fresh from Stage 1' : lvl.subtitle}</small></div>
+                <div><strong>Level ${lvl.level} – ${lvl.title}</strong><small>${isSavedThis ? 'Starts fresh from Stage 1' : lvl.subtitle}</small></div>
                 <span class="mode-badge ${completed ? 'is-done' : unlocked ? '' : 'is-locked'}">${badge}</span>
               </div>
               <div class="mode-card-meta">
@@ -1163,6 +1189,10 @@ export class HudManager {
 
   openProfileModal() {
     const p = this.playerManager.getSummary();
+    const bestOverall = Object.values(p.bestCargoByLevel || {}).reduce(
+      (max, v) => (typeof v === 'number' && v > max ? v : max),
+      -1
+    );
     this.elProfileContent.innerHTML = `
       <div class="profile-hero">
         <div class="profile-level-badge">LV ${p.level}</div>
@@ -1182,8 +1212,8 @@ export class HudManager {
       <div class="profile-stats-grid">
         <div class="pstat-card"><span>Distance</span><strong>${this._formatDistance(p.totalDistanceM)}</strong></div>
         <div class="pstat-card"><span>Deliveries</span><strong>${p.missionsCompleted}</strong></div>
-        <div class="pstat-card"><span>Level 2</span><strong>${p.unlockedCareerLevel >= 2 ? 'UNLOCKED' : 'LOCKED'}</strong></div>
-        <div class="pstat-card"><span>Best Cargo</span><strong>${p.bestCargoByLevel?.[1] !== undefined ? `${p.bestCargoByLevel[1]}%` : '—'}</strong></div>
+        <div class="pstat-card"><span>Unlocked</span><strong>Lv. ${p.unlockedCareerLevel}/3</strong></div>
+        <div class="pstat-card"><span>Best Cargo</span><strong>${bestOverall >= 0 ? `${bestOverall}%` : '—'}</strong></div>
       </div>
 
       <div class="mode-section-label">ACHIEVEMENTS (${p.achievements.length}/${p.achievementsList.length})</div>
@@ -1211,7 +1241,7 @@ export class HudManager {
 
   openResultModal(result) {
     const isWin = result.status === 'completed';
-    const isOutOfRoad = result.code === 'out_of_road';
+    const isOutOfRoad = result.code === 'out_of_road' || result.code === 'cargo_destroyed';
     this.elResultTitle.textContent = isWin
       ? 'MISSION COMPLETED!'
       : result.failTitle || 'MISSION FAILED';
@@ -1226,7 +1256,8 @@ export class HudManager {
           <div class="pstat-card"><span>XP Earned</span><strong>+${result.xpReward} XP</strong></div>
           <div class="pstat-card"><span>Cargo</span><strong>${result.cargoIntegrity}%</strong></div>
         </div>
-        ${result.unlockedLevel2 ? '<div class="result-unlock-banner">🔓 Level 2: Alpine Summit Expedition Unlocked &amp; Saved!</div>' : ''}
+        ${result.unlockedLevel2 ? '<div class="result-unlock-banner">🔓 Level 2: Desert Canyon Rescue Unlocked &amp; Saved!</div>' : ''}
+        ${result.unlockedLevel3 ? '<div class="result-unlock-banner">🔓 Level 3: Jungle River Expedition Unlocked &amp; Saved!</div>' : ''}
       `
       : `
         <div class="result-subtitle">${result.title} (Stage ${result.stage || 1}/6)</div>
@@ -1241,7 +1272,7 @@ export class HudManager {
     this.elResultActions.innerHTML = isOutOfRoad
       ? `
       <button id="btn-result-resume" type="button" class="menu-btn menu-btn-primary">${saved ? `Retry from Checkpoint (Stage ${saved.stage} · ${(saved.km || 0).toFixed(1)} km)` : 'Retry from Checkpoint'}</button>
-      ${saved ? '<button id="btn-result-retry" type="button" class="menu-btn">Restart Stage 1</button>' : ''}
+      ${saved ? '<button id="btn-result-retry" type="button" class="menu-btn">Restart Level</button>' : ''}
       <button id="btn-result-modes" type="button" class="menu-btn">Level Select</button>
       <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
     `
@@ -1253,7 +1284,7 @@ export class HudManager {
       <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
     `
       : `
-      <button id="btn-result-retry" type="button" class="menu-btn menu-btn-primary">${isWin ? 'Play Again' : 'Retry Level 1'}</button>
+      <button id="btn-result-retry" type="button" class="menu-btn menu-btn-primary">${isWin ? 'Play Again' : `Retry Level ${result.level || 1}`}</button>
       <button id="btn-result-modes" type="button" class="menu-btn">Level Select</button>
       <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
     `;
@@ -1290,12 +1321,12 @@ export class HudManager {
     if (this.elMenuPlayerLvl) this.elMenuPlayerLvl.textContent = String(p.level);
     if (this.elMenuPlayerName) this.elMenuPlayerName.textContent = p.name;
     if (this.btnMenuContinue) {
-      const saved = this.missionManager?.getSavedProgress?.();
-      if (saved) {
+      const saved = this._getLatestSavedCheckpoint();
+      if (saved && saved.checkpointIndex >= 1) {
         this.btnMenuContinue.style.display = 'block';
         const span = this.btnMenuContinue.querySelector('span');
         if (span) {
-          span.textContent = `CONTINUE · STAGE ${saved.stage} (${(saved.km || 0).toFixed(1)} km)`;
+          span.textContent = `CONTINUE · LV.${saved.level || 1} STAGE ${saved.stage} (${(saved.km || 0).toFixed(1)} km)`;
         }
       } else {
         this.btnMenuContinue.style.display = 'none';
@@ -1642,8 +1673,19 @@ export class HudManager {
     const pz = vehicle.chassisBody.position.z;
     const toRadar = (wx, wz) => [cx + (px - wx) * scale, cy + (pz - wz) * scale];
 
-    // Deep forest-valley radar base
-    ctx.fillStyle = '#243526';
+    const mapData = this.terrain?.getMinimapData?.() || {
+      theme: 'mountain',
+      roadPoints: ROAD_POINTS,
+      bridge: WOODEN_BRIDGE,
+      fuelStations: FUEL_STATIONS,
+      locations: LEVEL1_LOCATIONS,
+      patches: MUD_PATCHES,
+      getWaterFactor: getWaterChannelFactor,
+    };
+    const isDesert = mapData.theme === 'desert';
+
+    // Theme-matched radar background
+    ctx.fillStyle = isDesert ? '#4a3520' : '#243526';
     ctx.fillRect(0, 0, size, size);
 
     // Subtle radar grid rings
@@ -1654,34 +1696,37 @@ export class HudManager {
     ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Flowing water & mud patches nearby
-    for (let x = Math.floor((px - radarRange) / 55) * 55; x <= px + radarRange; x += 55) {
-      for (let z = Math.floor((pz - radarRange) / 55) * 55; z <= pz + radarRange; z += 55) {
-        if (getWaterChannelFactor(x, z) > 0.25) {
-          const [rx, ry] = toRadar(x, z);
-          ctx.fillStyle = 'rgba(41, 148, 184, 0.55)';
-          ctx.fillRect(rx - 55 * scale * 0.5, ry - 55 * scale * 0.5, 55 * scale + 1, 55 * scale + 1);
+    // Flowing water (Level 1) or sand dunes/mud patches
+    if (mapData.getWaterFactor && !isDesert) {
+      for (let x = Math.floor((px - radarRange) / 55) * 55; x <= px + radarRange; x += 55) {
+        for (let z = Math.floor((pz - radarRange) / 55) * 55; z <= pz + radarRange; z += 55) {
+          if (mapData.getWaterFactor(x, z) > 0.25) {
+            const [rx, ry] = toRadar(x, z);
+            ctx.fillStyle = 'rgba(41, 148, 184, 0.55)';
+            ctx.fillRect(rx - 55 * scale * 0.5, ry - 55 * scale * 0.5, 55 * scale + 1, 55 * scale + 1);
+          }
         }
       }
     }
-    ctx.fillStyle = 'rgba(92, 56, 26, 0.85)';
-    for (const m of MUD_PATCHES) {
+    ctx.fillStyle = isDesert ? 'rgba(218, 165, 92, 0.45)' : 'rgba(92, 56, 26, 0.85)';
+    for (const m of mapData.patches || []) {
       if (Math.abs(m.x - px) > radarRange + 25 || Math.abs(m.z - pz) > radarRange + 25) continue;
       const [rx, ry] = toRadar(m.x, m.z);
       ctx.beginPath();
-      ctx.arc(rx, ry, Math.max(2.5, m.rx * scale), 0, Math.PI * 2);
+      ctx.arc(rx, ry, Math.max(2.5, (m.rx || 16) * scale), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Continuous winding ~19.5 km spline road slice inside radar range
-    ctx.strokeStyle = '#d4b88d';
+    // Continuous winding spline road slice inside radar range
+    ctx.strokeStyle = isDesert ? '#f3cfa0' : '#d4b88d';
     ctx.lineWidth = 3.2;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     ctx.beginPath();
     let drawing = false;
-    for (let i = 0; i < ROAD_POINTS.length; i += 2) {
-      const pt = ROAD_POINTS[i];
+    const pts = mapData.roadPoints || [];
+    for (let i = 0; i < pts.length; i += 2) {
+      const pt = pts[i];
       if (Math.abs(pt.x - px) < radarRange + 40 && Math.abs(pt.z - pz) < radarRange + 40) {
         const [rx, ry] = toRadar(pt.x, pt.z);
         if (!drawing) { ctx.moveTo(rx, ry); drawing = true; }
@@ -1692,15 +1737,16 @@ export class HudManager {
     }
     ctx.stroke();
 
-    // Wooden Bridge bar when nearby
-    if (Math.abs(WOODEN_BRIDGE.x - px) < radarRange + 90 && Math.abs(WOODEN_BRIDGE.z - pz) < radarRange + 90) {
-      const [bx, by] = toRadar(WOODEN_BRIDGE.x, WOODEN_BRIDGE.z);
+    // Bridge bar when nearby
+    const br = mapData.bridge;
+    if (br && Math.abs(br.x - px) < radarRange + 90 && Math.abs(br.z - pz) < radarRange + 90) {
+      const [bx, by] = toRadar(br.x, br.z);
       ctx.fillStyle = '#e5a454';
-      ctx.fillRect(bx - (WOODEN_BRIDGE.length * scale) * 0.5, by - 3, WOODEN_BRIDGE.length * scale, 6);
+      ctx.fillRect(bx - (br.length * scale) * 0.5, by - 3, br.length * scale, 6);
     }
 
-    // Free Fuel Refill Outposts (red dots)
-    for (const fs of FUEL_STATIONS) {
+    // Fuel / Shelter Outposts (red dots)
+    for (const fs of mapData.fuelStations || []) {
       if (Math.abs(fs.x - px) > radarRange || Math.abs(fs.z - pz) > radarRange) continue;
       const [fx, fy] = toRadar(fs.x, fs.z);
       ctx.fillStyle = '#f87171';
@@ -1710,10 +1756,12 @@ export class HudManager {
     }
 
     // Named landmark dots when nearby
-    for (const loc of LEVEL1_LOCATIONS) {
+    const locs = mapData.locations || [];
+    const lastId = locs.length > 0 ? locs[locs.length - 1].id : 15;
+    for (const loc of locs) {
       if (Math.abs(loc.x - px) > radarRange || Math.abs(loc.z - pz) > radarRange) continue;
       const [lx, ly] = toRadar(loc.x, loc.z);
-      ctx.fillStyle = loc.id === 1 ? '#38bdf8' : loc.id === 15 ? '#34d399' : '#fef08a';
+      ctx.fillStyle = loc.id === 1 ? '#38bdf8' : loc.id === lastId ? '#34d399' : '#fef08a';
       ctx.beginPath();
       ctx.arc(lx, ly, 2.6, 0, Math.PI * 2);
       ctx.fill();
@@ -1840,7 +1888,10 @@ export class HudManager {
       this.elMissionTitle.textContent = m.title;
       this.elMissionObjective.textContent = cp ? cp.label : m.objective;
       if (this.elMissionStageBadge) {
-        this.elMissionStageBadge.textContent = `STAGE ${this.missionManager.stageNumber}/${this.missionManager.totalStages}`;
+        const sName = this.missionManager.getStageName?.() || '';
+        this.elMissionStageBadge.textContent = sName
+          ? `STAGE ${this.missionManager.stageNumber}/${this.missionManager.totalStages} · ${sName}`
+          : `STAGE ${this.missionManager.stageNumber}/${this.missionManager.totalStages}`;
       }
 
       const tStr = formatClock(this.missionManager.timeRemaining);

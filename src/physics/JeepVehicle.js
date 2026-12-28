@@ -991,18 +991,23 @@ export class JeepVehicle {
       }
     }
 
-    // Apply muddy rolling resistance drag (mitigated by tire upgrades)
+    // Apply muddy & deep-sand rolling resistance drag (mitigated by tire upgrades)
     if (this.mudFactor > 0.15 && onGround > 0) {
       const dragCoeff = this.mudFactor * Math.max(0.45, 1.1 - this.stats.mudDragReduction);
       const damp = Math.max(0.85, 1 - dragCoeff * dt);
       v.x *= damp;
       v.z *= damp;
+    } else if (this.sandFactor > 0.35 && onGround > 0) {
+      const sandDrag = this.sandFactor * Math.max(0.18, 0.42 - this.stats.mudDragReduction * 0.28);
+      const sDamp = Math.max(0.92, 1 - sandDrag * dt);
+      v.x *= sDamp;
+      v.z *= sDamp;
     }
 
-    // Fuel consumption calibrated for ~19.5 km mountain expedition (~5-6 min per tank; refill stations along route!)
+    // Fuel consumption calibrated for ~10-12 km expeditions
     const fuelBurnBase = 0.032; // gentle idle sip
     const throttleBurn = (input.throttle > 0.01 ? 0.26 : input.brake > 0.01 && this.isReversing ? 0.2 : 0);
-    const mudBurn = this.mudFactor > 0.25 && totalSpeedMs > 1.0 ? 0.14 : 0;
+    const mudBurn = (this.mudFactor > 0.25 || this.sandFactor > 0.5) && totalSpeedMs > 1.0 ? 0.12 : 0;
     this.fuel = Math.max(0, this.fuel - (fuelBurnBase + throttleBurn + mudBurn) * this.stats.fuelEfficiency * dt);
     this.fuelPct = Math.round((this.fuel / this.stats.fuelCapacity) * 100);
     this.outOfFuel = this.fuel <= 0.05;
@@ -1030,7 +1035,7 @@ export class JeepVehicle {
         this.isBraking = true;
       } else if (this.forwardSpeed < maxForwardSpeed) {
         const taper = 1 - Math.pow(Math.max(0, this.forwardSpeed) / maxForwardSpeed, 2.2) * 0.42;
-        const torqueBoost = this.mudFactor > 0.2 ? 1.28 : 1.0; // Low-range 4x4 grunt in mud!
+        const torqueBoost = this.mudFactor > 0.2 ? 1.28 : this.sandFactor > 0.45 ? 1.18 : 1.0; // Low-range 4x4 grunt!
         engineForce = -maxEngineForce * input.throttle * taper * torqueBoost;
       }
     } else if (input.brake > 0.01) {

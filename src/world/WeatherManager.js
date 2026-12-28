@@ -15,6 +15,7 @@ export const WEATHER_MODES = {
   heavy_rain: { label: 'Heavy Rain', rain: 1.0, snow: 0, fogScale: 2.15, cloudDark: 0.52, wetGrip: 0.64 },
   snow: { label: 'Snowfall', rain: 0, snow: 1.0, fogScale: 1.85, cloudDark: 0.32, wetGrip: 0.72 },
   fog: { label: 'Dense Fog', rain: 0, snow: 0, fogScale: 3.1, cloudDark: 0.28, wetGrip: 0.92 },
+  dust_storm: { label: 'Dust Storm', rain: 0, snow: 0, dust: 1.0, fogScale: 5.2, cloudDark: 0.58, wetGrip: 0.78 },
 };
 
 /**
@@ -261,6 +262,7 @@ export class WeatherManager {
     this.wetGripFactor = cfg.wetGrip;
     this.rainIntensity = cfg.rain;
     this.snowIntensity = cfg.snow;
+    this.dustIntensity = cfg.dust || 0;
     this._applyLighting(1.0);
   }
 
@@ -337,9 +339,17 @@ export class WeatherManager {
       sunElev = 0.44;
     }
 
-    // Darken sky slightly under cloudy/stormy weather
+    // Darken sky slightly under cloudy/stormy weather or tint ochre in Dust Storm
+    const dustAmt = this.dustIntensity || 0;
     const overcast = new THREE.Color('#566169');
-    if (wCfg.cloudDark > 0) {
+    if (dustAmt > 0.05) {
+      topCol.lerp(new THREE.Color('#8f6137'), 0.72 * dustAmt);
+      horCol.lerp(new THREE.Color('#c88b4b'), 0.88 * dustAmt);
+      gndCol.lerp(new THREE.Color('#7a522a'), 0.8 * dustAmt);
+      sunCol.lerp(new THREE.Color('#ffbe76'), 0.7 * dustAmt);
+      sunInt *= 1 - 0.5 * dustAmt;
+      hemiInt *= 1 - 0.25 * dustAmt;
+    } else if (wCfg.cloudDark > 0) {
       topCol.lerp(overcast, wCfg.cloudDark);
       horCol.lerp(overcast, wCfg.cloudDark * 0.85);
       sunInt *= 1 - wCfg.cloudDark * 0.65;
@@ -370,8 +380,8 @@ export class WeatherManager {
       this.scene.fog.density = THREE.MathUtils.lerp(this.scene.fog.density, targetDensity, blend);
     }
 
-    this.isDark = t >= 0.72 || t <= 0.12 || wCfg.cloudDark >= 0.45;
-    this.starsMat.opacity = t >= 0.76 ? Math.max(0, 0.95 - wCfg.cloudDark * 1.4) : 0;
+    this.isDark = t >= 0.72 || t <= 0.12 || wCfg.cloudDark >= 0.45 || dustAmt > 0.35;
+    this.starsMat.opacity = t >= 0.76 && dustAmt < 0.1 ? Math.max(0, 0.95 - wCfg.cloudDark * 1.4) : 0;
     this._refreshEnvironmentMap(blend >= 0.99);
   }
 
@@ -443,10 +453,35 @@ export class WeatherManager {
       }
     }
 
-    // Update Snow particles around camera
+    // Update Snow OR dense horizontal blowing Dust Storm sand particles around camera
+    const showDust = (this.dustIntensity || 0) > 0.05;
     const showSnow = this.snowIntensity > 0.05;
-    this.snowPoints.visible = showSnow;
-    if (showSnow) {
+    this.snowPoints.visible = showSnow || showDust;
+    if (showDust) {
+      this.snowMat.color.set('#d99e5e');
+      this.snowMat.opacity = 0.72;
+      this.snowMat.size = 0.85;
+      const count = Math.floor(this.maxSnow * this.dustIntensity * this._currentParticleCap);
+      this.snowPoints.geometry.setDrawRange(0, count);
+      for (let i = 0; i < count; i++) {
+        const idx = i * 3;
+        let x = this.snowPositions[idx] + (28 + (i % 7) * 2.2) * dt;
+        let y = this.snowPositions[idx + 1] + Math.sin(elapsed * 2.5 + i) * 1.4 * dt;
+        let z = this.snowPositions[idx + 2] + 9.0 * dt;
+        if (x > cameraPos.x + 32 || z > cameraPos.z + 32 || y < cameraPos.y - 4 || y > cameraPos.y + 18) {
+          x = cameraPos.x - 30 + Math.random() * 14;
+          y = cameraPos.y - 2 + Math.random() * 16;
+          z = cameraPos.z + (Math.random() - 0.5) * 56;
+        }
+        this.snowPositions[idx] = x;
+        this.snowPositions[idx + 1] = y;
+        this.snowPositions[idx + 2] = z;
+      }
+      this.snowPoints.geometry.attributes.position.needsUpdate = true;
+    } else if (showSnow) {
+      this.snowMat.color.set('#f4f9fc');
+      this.snowMat.opacity = 0.88;
+      this.snowMat.size = 0.52;
       const count = Math.floor(this.maxSnow * this.snowIntensity * this._currentParticleCap);
       this.snowPoints.geometry.setDrawRange(0, count);
       for (let i = 0; i < count; i++) {

@@ -327,6 +327,8 @@ export class EnvironmentManager {
       }
     }
     this.physicsWorld.addBody(b);
+    if (!this.permanentBodies) this.permanentBodies = [];
+    this.permanentBodies.push(b);
     return b;
   }
 
@@ -1461,5 +1463,42 @@ export class EnvironmentManager {
     }
     const neonGlow = isDark ? 2.4 + rainIntensity * 0.45 : 0.62;
     for (const nm of this.neonMats) nm.emissiveIntensity = THREE.MathUtils.lerp(nm.emissiveIntensity, neonGlow, Math.min(1, dt * 3));
+  }
+
+  dispose() {
+    for (const [, b] of this._activeColliders.entries()) this.physicsWorld.removeBody(b);
+    this._activeColliders.clear();
+    if (this.permanentBodies) {
+      for (const b of this.permanentBodies) this.physicsWorld.removeBody(b);
+      this.permanentBodies.length = 0;
+    }
+    for (const [, mounted] of this._loadedCells.entries()) {
+      this.group.remove(mounted.group);
+      for (const t of mounted.tempTextures) t.dispose();
+      for (const m of mounted.tempMaterials) m.dispose();
+    }
+    this._loadedCells.clear();
+    this._cells.clear();
+    this._colliderGrid.clear();
+    if (this.riverReflector) {
+      this.riverReflector.getRenderTarget?.()?.dispose?.();
+      this.riverReflector.dispose?.();
+    }
+    this.group.traverse((obj) => {
+      obj.geometry?.dispose?.();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) m.dispose?.();
+      }
+    });
+    this.scene.remove(this.group);
+    for (const tex of [this.woodTex, this.waterTex, this.waterNormalA, this.waterNormalB, this.waterfallTex, this.foliageBump, this.softSprite]) {
+      tex?.dispose?.();
+    }
+    for (const pbr of [this.woodPbr, this.rockPbr, this.barkPbr, this.asphaltPbr]) {
+      pbr?.map?.dispose?.();
+      pbr?.bumpMap?.dispose?.();
+      pbr?.roughnessMap?.dispose?.();
+    }
   }
 }

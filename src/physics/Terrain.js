@@ -568,4 +568,27 @@ export class Terrain {
       }
     }
   }
+
+  dispose() {
+    for (const [, entry] of this.chunks.entries()) {
+      this.group.remove(entry.mesh);
+      entry.mesh.geometry?.dispose();
+      if (entry.body) this.physicsWorld.removeBody(entry.body);
+    }
+    this.chunks.clear();
+    this.group.traverse((obj) => {
+      obj.geometry?.dispose?.();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) m.dispose?.();
+      }
+    });
+    this.scene.remove(this.group);
+    this.woodTexture?.dispose?.();
+    for (const pbr of [this.woodPbr, this.terrainPbr]) {
+      pbr?.map?.dispose?.();
+      pbr?.bumpMap?.dispose?.();
+      pbr?.roughnessMap?.dispose?.();
+    }
+  }
 }

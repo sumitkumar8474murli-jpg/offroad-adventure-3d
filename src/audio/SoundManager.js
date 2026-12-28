@@ -25,12 +25,18 @@ export class SoundManager {
 
     this.skidGain = null;
     this.skidFilter = null;
+    this.brakeGain = null;
+    this.brakeFilter = null;
     this.mudGain = null;
     this.mudFilter = null;
+    this.sandGain = null;
+    this.sandFilter = null;
     this.rainGain = null;
     this.rainFilter = null;
     this.windGain = null;
     this.windFilter = null;
+    this.stormGain = null;
+    this.stormFilter = null;
     this.waterGain = null;
     this.waterFilter = null;
 
@@ -156,9 +162,12 @@ export class SoundManager {
     };
 
     ({ filter: this.skidFilter, gain: this.skidGain } = makeNoiseLoop('bandpass', 1200, 3.0));
+    ({ filter: this.brakeFilter, gain: this.brakeGain } = makeNoiseLoop('bandpass', 2250, 4.2));
     ({ filter: this.mudFilter, gain: this.mudGain } = makeNoiseLoop('bandpass', 340, 1.5));
+    ({ filter: this.sandFilter, gain: this.sandGain } = makeNoiseLoop('bandpass', 880, 0.9));
     ({ filter: this.rainFilter, gain: this.rainGain } = makeNoiseLoop('bandpass', 1650, 0.65));
     ({ filter: this.windFilter, gain: this.windGain } = makeNoiseLoop('lowpass', 420, 0.7));
+    ({ filter: this.stormFilter, gain: this.stormGain } = makeNoiseLoop('bandpass', 520, 1.9));
     ({ filter: this.waterFilter, gain: this.waterGain } = makeNoiseLoop('bandpass', 720, 0.55));
 
     // 3. Dual-Tone Horn (F4 + A4)
@@ -224,9 +233,10 @@ export class SoundManager {
       }
     }, 1150);
 
-    // Cheerful daytime forest/village birds chirping occasionally
+    // Cheerful daytime forest/village birds chirping occasionally (Level 1 only, calm weather)
     this._birdTimer = setInterval(() => {
-      if (!this.initialized || !this.ctx || this.ctx.state !== 'running' || this.muted || this._isDark) return;
+      if (!this.initialized || !this.ctx || this.ctx.state !== 'running' || this.muted || this._isDark || this._isDesert) return;
+      if (this._activeZone === 'DUST_STORM') return;
       if (Math.random() > 0.55) return;
       const now = this.ctx.currentTime;
       const base = this._activeZone === 'FOREST' ? 2350 : 1950;
@@ -293,9 +303,14 @@ export class SoundManager {
     this.sfxGain?.gain.setTargetAtTime(this.sfxVolume, now, 0.04);
   }
 
-  update(vehicle, { active = true, throttle = 0, isSkidding = false, rainIntensity = 0, isDark = false } = {}) {
+  update(
+    vehicle,
+    { active = true, throttle = 0, isSkidding = false, rainIntensity = 0, dustIntensity = 0, isDark = false } = {}
+  ) {
     this._activeZone = vehicle?.zone || 'VILLAGE';
     this._isDark = Boolean(isDark);
+    const isDesert = vehicle?.terrain?.level === 2;
+    this._isDesert = isDesert;
     if (!this.initialized || !this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
 
@@ -305,31 +320,61 @@ export class SoundManager {
       this.rainGain.gain.setTargetAtTime(targetRain, now, 0.25);
     }
 
-    // 2. Mountain Wind (scales with elevation & driving speed!)
+    // 2. Mountain / Desert Wind + Swirling Dust Storm layer
+    const isStorm = this._activeZone === 'DUST_STORM' || dustIntensity > 0.2;
     if (this.windGain && vehicle?.chassisBody) {
       const alt = Math.max(0, vehicle.chassisBody.position.y);
       const speedWind = Math.min(0.05, vehicle.speedKmh / 2400);
-      const windLevel = Math.min(0.07, 0.012 + (alt / 26) * 0.03 + speedWind);
+      const windLevel = isStorm
+        ? 0.12
+        : isDesert
+        ? Math.min(0.085, 0.028 + speedWind * 1.1)
+        : Math.min(0.07, 0.012 + (alt / 26) * 0.03 + speedWind);
       this.windGain.gain.setTargetAtTime(windLevel, now, 0.35);
-      this.windFilter.frequency.setTargetAtTime(280 + alt * 12 + vehicle.speedKmh * 3, now, 0.35);
+      this.windFilter.frequency.setTargetAtTime(
+        isStorm
+          ? 640 + vehicle.speedKmh * 5
+          : isDesert
+          ? 380 + Math.sin(now * 0.7) * 85 + vehicle.speedKmh * 3.5
+          : 280 + alt * 12 + vehicle.speedKmh * 3,
+        now,
+        0.35
+      );
+    }
+    if (this.stormGain) {
+      const stormLvl = isStorm
+        ? Math.max(0.09, Math.min(0.18, 0.09 + dustIntensity * 0.08 + Math.sin(now * 1.3) * 0.025))
+        : 0;
+      this.stormGain.gain.setTargetAtTime(stormLvl, now, 0.4);
+      this.stormFilter.frequency.setTargetAtTime(
+        480 + Math.sin(now * 0.9) * 190 + (vehicle?.speedKmh || 0) * 2.5,
+        now,
+        0.35
+      );
     }
 
-    // 3. Flowing River / Waterfall proximity roar
+    // 3. Flowing River / Waterfall proximity roar (Level 1 only)
     if (this.waterGain && vehicle?.chassisBody) {
-      const px = vehicle.chassisBody.position.x;
-      const pz = vehicle.chassisBody.position.z;
-      const dBridge = Math.hypot(px - WOODEN_BRIDGE.x, pz - WOODEN_BRIDGE.z);
-      const dWf = Math.hypot(px - WATERFALL_POS.x, pz - WATERFALL_POS.z);
-      const dFord = Math.hypot(px - UPPER_FORD.x, pz - UPPER_FORD.z);
-      const closest = Math.min(dBridge, dWf * 0.7, dFord);
-      const prox = Math.max(0, 1 - closest / 180);
-      this.waterGain.gain.setTargetAtTime(prox * prox * 0.09, now, 0.25);
+      if (isDesert) {
+        this.waterGain.gain.setTargetAtTime(0, now, 0.25);
+      } else {
+        const px = vehicle.chassisBody.position.x;
+        const pz = vehicle.chassisBody.position.z;
+        const dBridge = Math.hypot(px - WOODEN_BRIDGE.x, pz - WOODEN_BRIDGE.z);
+        const dWf = Math.hypot(px - WATERFALL_POS.x, pz - WATERFALL_POS.z);
+        const dFord = Math.hypot(px - UPPER_FORD.x, pz - UPPER_FORD.z);
+        const closest = Math.min(dBridge, dWf * 0.7, dFord);
+        const prox = Math.max(0, 1 - closest / 180);
+        this.waterGain.gain.setTargetAtTime(prox * prox * 0.09, now, 0.25);
+      }
     }
 
     if (!active || vehicle.fuel <= 0.05) {
       this.engineGain.gain.setTargetAtTime(0, now, 0.08);
       this.skidGain.gain.setTargetAtTime(0, now, 0.05);
+      this.brakeGain?.gain.setTargetAtTime(0, now, 0.05);
       this.mudGain.gain.setTargetAtTime(0, now, 0.05);
+      this.sandGain?.gain.setTargetAtTime(0, now, 0.05);
       if (this.hornActive) this.setHorn(false);
       return;
     }
@@ -351,12 +396,40 @@ export class SoundManager {
     this.skidFilter.frequency.setTargetAtTime(950 + speedNorm * 650, now, 0.05);
     this.skidGain.gain.setTargetAtTime(onGround && isSkidding ? 0.08 + speedNorm * 0.14 : 0, now, 0.05);
 
+    // Dedicated Brake Pad / Tire Deceleration Hiss
+    if (this.brakeGain) {
+      const brakingHard = onGround && vehicle.isBraking && vehicle.speedKmh > 6;
+      this.brakeFilter.frequency.setTargetAtTime(1850 + speedNorm * 900, now, 0.04);
+      this.brakeGain.gain.setTargetAtTime(brakingHard ? 0.038 + speedNorm * 0.065 : 0, now, 0.04);
+    }
+
+    // Mud Churning
     const mudVol =
       onGround && vehicle.mudFactor > 0.2 && vehicle.speedKmh > 2
         ? vehicle.mudFactor * (0.07 + speedNorm * 0.16)
         : 0;
     this.mudFilter.frequency.setTargetAtTime(240 + speedNorm * 320, now, 0.06);
     this.mudGain.gain.setTargetAtTime(mudVol, now, 0.06);
+
+    // Sand / Rock Tire Rolling Texture
+    if (this.sandGain) {
+      const sandF = vehicle.sandFactor || 0;
+      const onRock =
+        this._activeZone === 'ROCKY_CANYON' ||
+        this._activeZone === 'DRY_RIVER' ||
+        this._activeZone === 'ROCKY';
+      if (onGround && vehicle.speedKmh > 3 && (sandF > 0.15 || onRock)) {
+        const vol = sandF > 0.15 ? sandF * (0.035 + speedNorm * 0.085) : 0.025 + speedNorm * 0.055;
+        this.sandFilter.frequency.setTargetAtTime(
+          onRock && sandF <= 0.25 ? 1180 + speedNorm * 620 : 620 + speedNorm * 420,
+          now,
+          0.06
+        );
+        this.sandGain.gain.setTargetAtTime(vol, now, 0.06);
+      } else {
+        this.sandGain.gain.setTargetAtTime(0, now, 0.07);
+      }
+    }
   }
 
   playSplash(intensity = 0.5) {
@@ -450,6 +523,15 @@ export class SoundManager {
       osc.connect(gain).connect(this.sfxGain);
       osc.start(now);
       osc.stop(now + 0.3);
+    } else if (type === 'dialogue') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(783.99, now + 0.075);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain).connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.26);
     } else if (type === 'coin') {
       osc.frequency.setValueAtTime(880, now);
       osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.09);

@@ -84,23 +84,51 @@ export const CAREER_LEVELS = [
   },
   {
     level: 2,
-    id: 'alpine_summit_locked',
-    title: 'Alpine Summit Expedition',
+    id: 'desert_canyon_rescue',
+    title: 'Desert Canyon Rescue',
     difficulty: 'Medium',
-    missionType: 'Coming Next',
-    targetPlaytime: 'Locked',
-    subtitle: 'Complete Level 1 to unlock Level 2',
-    objective: 'Finish The Great Mountain Journey to unlock this expedition.',
-    timeLimitSec: 1800,
+    missionType: 'Emergency Supply',
+    targetPlaytime: '15–25 min',
+    subtitle: '11.0 km · 6 Stages · 16 Locations · Jeep Gladiator',
+    objective: 'Load water & medical supplies into the Gladiator and deliver across 11 km to the Research Camp!',
+    timeLimitSec: 2100,
     startPos: START_SPAWN,
-    timeMode: 'sunrise',
-    weatherMode: 'cloudy',
-    trackSafety: true,
+    timeMode: 'day',
+    weatherMode: 'clear',
+    trackSafety: false,
     startFuelPct: 100,
-    rewards: { xp: 750, coins: 1500 },
+    rewards: { xp: 1000, coins: 2000 },
     checkpoints: [],
   },
+  {
+    level: 3,
+    id: 'jungle_river_expedition',
+    title: 'Jungle River Expedition',
+    difficulty: 'Hard',
+    missionType: 'River Expedition',
+    targetPlaytime: '20–30 min',
+    subtitle: 'Deep Jungle · River Crossings · Coming Soon',
+    objective: 'Level 3 unlocked & saved in your profile — Jungle River Expedition coming soon!',
+    timeLimitSec: 2400,
+    startPos: START_SPAWN,
+    timeMode: 'day',
+    weatherMode: 'rain',
+    trackSafety: false,
+    startFuelPct: 100,
+    rewards: { xp: 1500, coins: 3000 },
+    checkpoints: [],
+    comingSoon: true,
+  },
 ];
+
+export const LEVEL1_STAGE_NAMES = {
+  1: 'Village Departure',
+  2: 'Village Road',
+  3: 'Wooden Bridge',
+  4: 'Forest & Mud',
+  5: 'Mountain Climb',
+  6: 'Mountain Resort',
+};
 
 export const FREE_DRIVE_DEF = {
   id: 'free_drive',
@@ -449,6 +477,10 @@ export class MissionManager {
     return this.activeMission.checkpoints[this.checkpointIndex] || null;
   }
 
+  getStageName() {
+    return LEVEL1_STAGE_NAMES[this.stageNumber] || 'Mountain Route';
+  }
+
   tryInteract(vehicle) {
     if (this.status !== 'active' || !this.activeMission) return false;
     const cp = this.getActiveCheckpoint();
@@ -788,5 +820,15 @@ export class MissionManager {
         });
       }
     }
+  }
+
+  dispose() {
+    this.checkpointGroup?.removeFromParent();
+    this.arrowGroup?.removeFromParent();
+    this.parkingZoneGroup?.removeFromParent();
+    this.villagerNpc?.removeFromParent();
+    this.resortNpc?.removeFromParent();
+    this.groundCargo?.removeFromParent();
+    this.attachedCargo?.removeFromParent();
   }
 }

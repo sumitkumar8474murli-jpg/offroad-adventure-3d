@@ -10,6 +10,9 @@ import { SoundManager } from './audio/SoundManager.js';
 import { GarageManager } from './garage/GarageManager.js';
 import { PlayerManager } from './progression/PlayerManager.js';
 import { MissionManager } from './missions/MissionManager.js';
+import { CampaignLevel2Manager } from './missions/CampaignLevel2.js';
+import { DesertTerrain, DesertEnvironmentManager } from './world/Level2DesertWorld.js';
+import { VEHICLE_MODELS } from './garage/GarageManager.js';
 import { FirebaseManager } from './online/FirebaseManager.js';
 import { I18nManager } from './i18n/I18nManager.js';
 import { HudManager } from './ui/HudManager.js';
@@ -222,6 +225,7 @@ class OffroadGame {
     });
 
     updateLoadingScreen(35, 'Building 15-location mountain world...');
+    this.activeLevelNum = 1;
     this.physicsWorld = new PhysicsWorld();
     this.terrain = new Terrain(this.scene, this.physicsWorld);
     this.environmentManager = new EnvironmentManager(this.scene, this.physicsWorld, this.terrain);
@@ -229,24 +233,44 @@ class OffroadGame {
     updateLoadingScreen(60, 'Setting up sunny morning sky & weather...');
     this.weatherManager = new WeatherManager(this.scene, this.sunLight, this.hemiLight, this.skyDome, this.renderer);
 
-    this.missionManager = new MissionManager(this.scene, this.terrain, {
+    this._missionCallbacks = {
+      onWeatherOverride: (mode) => {
+        if (!this.weatherManager) return;
+        this.weatherManager.setWeatherMode(mode);
+        if (mode === 'dust_storm') {
+          this.jeep?.setNightLighting?.(true);
+          this.hud?.showToast('⚠ DUST STORM WARNING! Follow markers to Storm Shelter!');
+        }
+      },
       onCargoLoaded: () => {
         this.soundManager.playChime('upgrade');
         this.playerManager.recordCargoLoaded();
-        this.hud.showToast('Cargo Loaded! Secured on vehicle (100%).');
+        this.hud.showToast(
+          this.activeLevelNum === 2
+            ? 'Water & Medical Supplies loaded in Gladiator bed!'
+            : 'Cargo Loaded! Secured on vehicle (100%).'
+        );
       },
       onNpcDialog: (dlg) => {
-        this.soundManager.playChime('coin');
+        this.soundManager.playChime('dialogue');
         this.hud.showNpcMessage(dlg.speaker, dlg.message);
       },
       onCheckpointReached: (cp) => {
         this.soundManager.playChime(cp.service ? 'upgrade' : 'coin');
+        if (cp.stage && cp.stage > 1) {
+          this.playerManager.recordStageCompleted(this.activeLevelNum, cp.stage - 1);
+        }
         let msg;
         if (cp.service?.refueled) {
-          const spot = cp.isViewpoint ? 'Mountain Viewpoint' : 'Forest Rest Area';
+          const spot =
+            this.activeLevelNum === 2
+              ? 'Storm Shelter'
+              : cp.isViewpoint
+              ? 'Mountain Viewpoint'
+              : 'Forest Rest Area';
           msg = `${spot}: Refueled 100% & repaired ${cp.service.repairedPct > 0 ? `${cp.service.repairedPct}%` : 'up to 50%'} damage! (Saved)`;
         } else if (cp.isRestArea) {
-          msg = `Stage ${cp.stage} Checkpoint: Rest Area reached! (Saved)`;
+          msg = `Stage ${cp.stage} Checkpoint: Shelter/Rest Area reached! (Saved)`;
         } else if (cp.tutorial) {
           msg = cp.tutorial;
         } else if (cp.isWaypoint) {
@@ -275,7 +299,9 @@ class OffroadGame {
         this.inputManager.setDrivingEnabled(false);
         this.hud.openResultModal(result);
       },
-    });
+    };
+
+    this.missionManager = new MissionManager(this.scene, this.terrain, this._missionCallbacks);
 
     updateLoadingScreen(85, 'Loading real 3D vehicles & drivers...');
     this.jeep = new JeepVehicle(this.scene, this.physicsWorld, this.terrain, {
@@ -363,40 +389,111 @@ class OffroadGame {
       }
     };
 
-    const launchLevel1 = (showBriefing = true, resetSave = true) => {
+    const switchLevelWorld = (targetLevel = 1) => {
+      const nextLvl = targetLevel === 2 ? 2 : 1;
+      if (this.activeLevelNum === nextLvl) {
+        // Ensure Gladiator is active whenever re-entering Level 2
+        if (nextLvl === 2) {
+          const gladiator = VEHICLE_MODELS.find((v) => v.id === 'crawler');
+          if (gladiator) this.jeep.applyGarageConfig({ ...this.garageManager.getConfig(), vehicle: gladiator });
+        }
+        return;
+      }
+
+      // 100% memory-safe disposal of previous level's scene, terrain chunks, Cannon-es bodies & textures!
+      this.missionManager?.dispose?.();
+      this.environmentManager?.dispose?.();
+      this.terrain?.dispose?.();
+
+      this.activeLevelNum = nextLvl;
+      if (nextLvl === 2) {
+        this.terrain = new DesertTerrain(this.scene, this.physicsWorld);
+        this.environmentManager = new DesertEnvironmentManager(this.scene, this.physicsWorld, this.terrain);
+        this.missionManager = new CampaignLevel2Manager(this.scene, this.terrain, this._missionCallbacks);
+        const gladiator = VEHICLE_MODELS.find((v) => v.id === 'crawler');
+        if (gladiator) this.jeep.applyGarageConfig({ ...this.garageManager.getConfig(), vehicle: gladiator });
+      } else {
+        this.terrain = new Terrain(this.scene, this.physicsWorld);
+        this.environmentManager = new EnvironmentManager(this.scene, this.physicsWorld, this.terrain);
+        this.missionManager = new MissionManager(this.scene, this.terrain, this._missionCallbacks);
+        this.jeep.applyGarageConfig(this.garageManager.getConfig());
+        if (this.weatherManager?.weatherMode === 'dust_storm') {
+          this.weatherManager.setWeatherMode('clear');
+        }
+      }
+
+      this.jeep.terrain = this.terrain;
+      this.cameraManager.terrain = this.terrain;
+      this.hud.terrain = this.terrain;
+      this.hud.environmentManager = this.environmentManager;
+      this.hud.missionManager = this.missionManager;
+      this.missionManager.attachVehicle(this.jeep);
+      this.applyGraphicsPreset(this.activeGraphics);
+    };
+
+    const launchCareerLevel = (levelNum = 1, showBriefing = true, resetSave = true) => {
+      if (Number(levelNum) === 3) {
+        this.hud.showToast('Level 3: Jungle River Expedition is unlocked & saved — coming soon!');
+        return;
+      }
+      const target = Number(levelNum) === 2 ? 2 : 1;
       this.soundManager.unlock();
-      this.playerManager.markCampaignStarted();
-      const def = this.missionManager.startCareerLevel(1, { resetSave });
+      this.playerManager.markCampaignStarted(target);
+      switchLevelWorld(target);
+      const def = this.missionManager.startCareerLevel(target, { resetSave });
+      this.terrain.streamAround(def.startPos.x, def.startPos.z);
+      this.environmentManager.streamAround(def.startPos.x, def.startPos.z);
       this.jeep.resetTo(def.startPos.x, def.startPos.z, def.startPos.yaw, def.startFuelPct);
       this.weatherManager.setTimeMode(def.timeMode);
       this.weatherManager.setWeatherMode(def.weatherMode);
       this.cameraManager.snapToVehicle(this.jeep);
       this.hud.syncProfileBadge();
+      const startHint =
+        target === 2
+          ? 'Stage 1: Load water & medical supplies into the Gladiator!'
+          : 'Stage 1: Meet Rohan & load cargo at Village Garage!';
       if (showBriefing) {
         this.setGameMode('paused');
         this.hud.openBriefingModal(def, () => {
           this.soundManager.playChime('mission_start');
           this.setGameMode('playing');
-          this.hud.showToast('Stage 1: Meet Rohan & load cargo at Village Garage!');
+          this.hud.showToast(startHint);
         });
       } else {
         this.soundManager.playChime('mission_start');
         this.setGameMode('playing');
-        this.hud.showToast('Stage 1: Load cargo inside Village Garage!');
+        this.hud.showToast(startHint);
       }
     };
 
-    const resumeLevel1 = () => {
+    const resumeCareerLevel = (explicitLevel = null) => {
+      let target = explicitLevel;
+      if (!target) {
+        let s1 = null;
+        let s2 = null;
+        try {
+          const r1 = localStorage.getItem('offroad_adventure_3d_level1_progress_v1');
+          const r2 = localStorage.getItem('offroad_adventure_3d_level2_progress_v1');
+          if (r1) s1 = JSON.parse(r1);
+          if (r2) s2 = JSON.parse(r2);
+        } catch {}
+        if (s1 && s2) target = (s2.savedAt || 0) >= (s1.savedAt || 0) ? 2 : 1;
+        else if (s2) target = 2;
+        else if (s1) target = 1;
+        else target = this.activeLevelNum || this.playerManager.profile.lastPlayedLevel || 1;
+        if (target === 3) target = 2;
+      }
+      switchLevelWorld(target);
       const existing = this.missionManager.getSavedProgress();
       if (!existing) {
-        launchLevel1(true, true);
+        launchCareerLevel(target, true, true);
         return;
       }
       this.soundManager.unlock();
-      this.playerManager.markCampaignStarted();
-      const { def, saved } = this.missionManager.resumeCareerLevel(1);
+      this.playerManager.markCampaignStarted(target);
+      const { def, saved } = this.missionManager.resumeCareerLevel(target);
       if (!saved) {
-        launchLevel1(false, false);
+        launchCareerLevel(target, false, false);
         return;
       }
       this.terrain.streamAround(saved.spawnX, saved.spawnZ);
@@ -404,16 +501,17 @@ class OffroadGame {
       this.jeep.resetTo(saved.spawnX, saved.spawnZ, saved.spawnYaw, Math.max(35, saved.fuelPct ?? 100));
       this.jeep.damage = Math.min(85, Math.max(0, saved.damage ?? 0));
       this.weatherManager.setTimeMode(def.timeMode);
-      this.weatherManager.setWeatherMode(def.weatherMode);
+      this.weatherManager.setWeatherMode(saved.stormActive ? 'dust_storm' : def.weatherMode);
       this.cameraManager.snapToVehicle(this.jeep);
       this.soundManager.playChime('mission_start');
       this.setGameMode('playing');
       this.hud.syncProfileBadge();
-      this.hud.showToast(`Resumed Stage ${saved.stage} (${(saved.km || 0).toFixed(1)} km) — ${saved.label}`);
+      this.hud.showToast(`Resumed Level ${target} · Stage ${saved.stage} (${(saved.km || 0).toFixed(1)} km)`);
     };
 
     const launchFreeDrive = () => {
       this.soundManager.unlock();
+      switchLevelWorld(1);
       this.missionManager.startFreeDrive();
       this.jeep.resetRun();
       this.setGameMode('playing');
@@ -445,16 +543,18 @@ class OffroadGame {
       this.weatherManager,
       {
         onSelectFreeDrive: launchFreeDrive,
-        onSelectCareer: () => launchLevel1(true, true),
-        onContinueCampaign: () => resumeLevel1(),
+        onSelectCareer: (lvl = 1) => launchCareerLevel(lvl, true, true),
+        onContinueCampaign: () => resumeCareerLevel(null),
         onInteract: handleInteract,
         onOpenGarage: () => {
           this.soundManager.unlock();
+          switchLevelWorld(1);
           this.missionManager.startFreeDrive();
           this.jeep.reset(true);
           this.setGameMode('garage');
         },
         onOpenMenu: () => {
+          switchLevelWorld(1);
           this.missionManager.startFreeDrive();
           this.jeep.reset(true);
           this.hud.syncProfileBadge();
@@ -491,7 +591,7 @@ class OffroadGame {
         onClearCustomGlb: () => this.jeep.clearCustomGlb(),
         getCustomGlbName: () => this.jeep.customGlbName,
         onRestartRun: () => {
-          if (this.missionManager.gameMode === 'career') launchLevel1(false);
+          if (this.missionManager.gameMode === 'career') launchCareerLevel(this.activeLevelNum, false, true);
           else launchFreeDrive();
         },
       }
@@ -717,6 +817,7 @@ class OffroadGame {
       throttle: input.throttle,
       isSkidding: this.jeep.isSkidding,
       rainIntensity: this.weatherManager.rainIntensity,
+      dustIntensity: this.weatherManager.dustIntensity || 0,
       isDark: this.weatherManager.isDark,
     });
 
