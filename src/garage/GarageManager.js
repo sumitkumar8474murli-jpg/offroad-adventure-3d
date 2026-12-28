@@ -124,7 +124,7 @@ function createDefaultSave() {
         (window.matchMedia?.('(pointer: coarse)').matches ||
           Math.min(window.innerWidth, window.innerHeight) <= 768)
           ? 'low'
-          : 'medium', // 'low' | 'medium' | 'high' | 'ultra'
+          : 'medium', // 'low' | 'medium' | 'high' | 'ultra' | 'ultra_high'
       timeMode: 'day',  // 'auto' | 'sunrise' | 'day' | 'sunset' | 'night'
       weather: 'clear', // 'clear' | 'cloudy' | 'rain' | 'heavy_rain' | 'snow' | 'fog'
       cameraSensitivity: 1.0,

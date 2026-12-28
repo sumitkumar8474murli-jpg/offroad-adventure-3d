@@ -2470,3 +2470,283 @@ html.is-rotated-landscape #hud-layer[data-mode="paused"] .fps-counter {
 }
 
 
+
+/* ===== LEVEL 1: THE GREAT MOUNTAIN JOURNEY UI ===== */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.chip-group-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.chip-group-5 .opt-chip {
+  padding: 6px 4px;
+  font-size: 0.64rem;
+  letter-spacing: 0.02em;
+  text-align: center;
+}
+
+.mission-stage-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.22);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.mission-dir-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mission-dir-arrow {
+  display: inline-block;
+  color: #fbbf24;
+  font-size: 0.78rem;
+  line-height: 1;
+  transform-origin: center;
+  transition: transform 90ms linear;
+}
+
+.mission-cargo {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.mission-cargo.is-unloaded {
+  background: rgba(148, 163, 184, 0.24);
+  color: #cbd5e1;
+}
+
+.mission-cargo.is-loaded {
+  background: rgba(56, 189, 248, 0.24);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+}
+
+.mission-cargo.is-delivered {
+  background: rgba(16, 185, 129, 0.26);
+  color: #6ee7b7;
+}
+
+/* Native <progress> mission bar (separate vendor pseudo-elements per spec) */
+progress.mission-progress,
+progress.context-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  width: 100%;
+  height: 6px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+progress.mission-progress::-webkit-progress-bar,
+progress.context-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.mission-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #f59e0b, #10b981);
+  border-radius: 999px;
+  transition: inline-size 0.25s ease;
+}
+
+progress.mission-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #f59e0b, #10b981);
+  border-radius: 999px;
+}
+
+progress.context-progress::-webkit-progress-value {
+  background: #34d399;
+  border-radius: 999px;
+}
+
+progress.context-progress::-moz-progress-bar {
+  background: #34d399;
+  border-radius: 999px;
+}
+
+.context-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: min(90vw, 420px);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(12, 18, 24, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.context-prompt.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.context-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #111827;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.npc-banner {
+  position: absolute;
+  left: 50%;
+  top: 96px;
+  transform: translateX(-50%) translateY(-10px);
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(90vw, 430px);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(12, 22, 20, 0.92);
+  border: 1px solid rgba(52, 211, 153, 0.6);
+  color: #ecfdf5;
+  font-size: 0.78rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.npc-banner.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.npc-banner strong {
+  color: #6ee7b7;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.briefing-dialog {
+  width: min(92vw, 540px);
+}
+
+.briefing-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: #e2e8f0;
+  max-height: 58vh;
+  overflow-y: auto;
+}
+
+.briefing-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.briefing-title {
+  margin: 0;
+  font-size: 1.15rem;
+  color: #fde68a;
+}
+
+.briefing-speaker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  margin-top: 4px;
+}
+
+.briefing-story {
+  margin: 4px 0 0;
+  line-height: 1.45;
+  color: #f1f5f9;
+}
+
+.briefing-box {
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  line-height: 1.45;
+}
+
+.briefing-stages {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  color: #cbd5e1;
+  font-size: 0.75rem;
+}
+
+.briefing-controls-hint {
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.75);
+  font-size: 0.71rem;
+  color: #94a3b8;
+  line-height: 1.45;
+}
+
+.result-unlock-banner {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #6ee7b7;
+  font-weight: 800;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.settings-mute-btn.is-full {
+  width: 100%;
+  justify-content: center;
+}
+
+@media (max-width: 560px) {
+  .chip-group-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -1,6 +1,7 @@
-import { MUD_PATCHES, ICE_PATCHES, getWaterChannelFactor } from '../physics/Terrain.js';
+import { MUD_PATCHES, getWaterChannelFactor } from '../physics/Terrain.js';
+import { ROAD_POINTS, LEVEL1_LOCATIONS, NPC_SPOTS } from '../world/Level1WorldData.js';
 import { VEHICLE_MODELS, PAINT_COLORS, WHEEL_STYLES, UPGRADE_DEFS } from '../garage/GarageManager.js';
-import { CAREER_LEVELS, TIME_TRIAL_DEF } from '../missions/MissionManager.js';
+import { CAREER_LEVELS, FREE_DRIVE_DEF } from '../missions/MissionManager.js';
 
 const TIME_OPTIONS = [
   { id: 'auto', label: 'Auto' },
@@ -20,10 +21,11 @@ const WEATHER_OPTIONS = [
 ];
 
 const GRAPHICS_OPTIONS = [
-  { id: 'low', label: 'Low' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'high', label: 'High' },
-  { id: 'ultra', label: 'Ultra' },
+  { id: 'low', label: 'LOW' },
+  { id: 'medium', label: 'MEDIUM' },
+  { id: 'high', label: 'HIGH' },
+  { id: 'ultra', label: 'ULTRA' },
+  { id: 'ultra_high', label: 'ULTRA-HIGH' },
 ];
 
 function formatClock(sec) {
@@ -113,15 +115,18 @@ export class HudManager {
       <!-- ===== MAIN MENU OVERLAY ===== -->
       <section id="main-menu-overlay" class="screen-overlay menu-overlay" aria-label="Main Menu">
         <div class="menu-card">
-          <div class="menu-eyebrow" data-i18n="eyebrow">OPEN WORLD 4×4</div>
+          <div class="menu-eyebrow" data-i18n="eyebrow">LEVEL 1 · CAMPAIGN</div>
           <h1 class="menu-title">OFFROAD<br/>ADVENTURE <span>3D</span></h1>
           <div class="menu-stats">
             <span class="stat-chip coin-chip">🪙 <strong id="menu-coins">1200</strong></span>
             <span class="stat-chip">Lv.<strong id="menu-player-lvl">1</strong> <span id="menu-player-name">Trail Driver</span></span>
           </div>
           <div class="menu-buttons">
+            <button id="btn-menu-continue" type="button" class="menu-btn menu-btn-primary" style="display:none">
+              <span>CONTINUE JOURNEY</span>
+            </button>
             <button id="btn-menu-play" type="button" class="menu-btn menu-btn-primary">
-              <span data-i18n="drive">DRIVE</span>
+              <span data-i18n="drive">SELECT LEVEL / PLAY</span>
             </button>
             <button id="btn-menu-garage" type="button" class="menu-btn">
               <span data-i18n="garage">GARAGE</span>
@@ -132,7 +137,7 @@ export class HudManager {
             </div>
             <button id="btn-menu-settings" type="button" class="menu-btn menu-btn-subtle" data-i18n="settings">SETTINGS</button>
           </div>
-          <p class="menu-hint">Mountains · Snow Peak · Jungle · River · Desert Dunes<br/>PC: WASD/Arrows · Space HB · F Horn · C Cam · Esc Pause</p>
+          <p class="menu-hint">15 Locations · 6 Stages · Village → Bridge → Mountain Resort<br/>PC: WASD/↑↓←→ · Space HB · H Horn · C Cam · E Cargo · R Reset · Esc Pause</p>
         </div>
       </section>
 
@@ -194,23 +199,24 @@ export class HudManager {
             </div>
           </div>
 
-          <!-- TOP-CENTER: Compact Mission Objective / Timer / Passenger Safety -->
+          <!-- TOP-CENTER: Stage / Mission Objective / Compass Direction / Cargo Status / Progress Bar -->
           <div class="hud-top-center">
             <div id="mission-hud" class="mission-hud" aria-label="Mission objectives">
               <div class="mission-hud-top">
-                <span id="mission-title" class="mission-title">First Journey</span>
-                <span id="mission-timer" class="mission-timer">02:30</span>
+                <span id="mission-stage-badge" class="mission-stage-badge">STAGE 1/6</span>
+                <span id="mission-title" class="mission-title">Great Mountain Journey</span>
+                <span id="mission-timer" class="mission-timer">30:00</span>
               </div>
-              <div id="mission-objective" class="mission-objective">Drive to Mountain Checkpoint</div>
+              <div id="mission-objective" class="mission-objective">Load Cargo at Village Garage</div>
               <div class="mission-hud-meta">
-                <span id="mission-cp-badge" class="mission-cp">CP 1/5</span>
-                <span id="mission-cp-dist" class="mission-dist">22 m</span>
+                <span class="mission-dir-wrap" title="Direction to checkpoint">
+                  <span id="mission-dir-arrow" class="mission-dir-arrow" aria-hidden="true">▲</span>
+                  <span id="mission-cp-dist" class="mission-dist">8 m</span>
+                </span>
+                <span id="mission-cp-badge" class="mission-cp">CP 1/9</span>
+                <span id="mission-cargo-badge" class="mission-cargo is-unloaded">CARGO: UNLOADED</span>
               </div>
-              <div id="mission-safety-row" class="safety-row">
-                <span class="vital-label">SAFE</span>
-                <div class="vital-track"><div id="mission-safety-fill" class="vital-fill is-safety"></div></div>
-                <span id="mission-safety-val" class="vital-val">100%</span>
-              </div>
+              <progress id="mission-progress-bar" class="mission-progress" max="100" value="0" aria-label="Mission progress"></progress>
             </div>
           </div>
 
@@ -220,17 +226,17 @@ export class HudManager {
               <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
               <span id="camera-mode-label" class="cam-label">Follow</span>
             </button>
-            <button id="btn-lights" type="button" class="hud-btn hud-btn-icon is-active" aria-label="Toggle headlights (shortcut H)" aria-pressed="true" title="Headlights (H)">
+            <button id="btn-lights" type="button" class="hud-btn hud-btn-icon is-active" aria-label="Toggle headlights (shortcut L)" aria-pressed="true" title="Headlights (L)">
               <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
             </button>
             <button id="btn-mute" type="button" class="hud-btn hud-btn-icon" aria-label="Mute or unmute sound (shortcut M)" aria-pressed="false" title="Mute / Unmute (M)">
               <svg id="icon-sound-on" viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
               <svg id="icon-sound-off" viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
             </button>
-            <button id="btn-horn" type="button" class="hud-btn hud-btn-icon desktop-only" aria-label="Honk Jeep horn (hold F)" title="Horn (F)">
+            <button id="btn-horn" type="button" class="hud-btn hud-btn-icon desktop-only" aria-label="Honk horn (hold H)" title="Horn (H)">
               <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             </button>
-            <button id="btn-reset" type="button" class="hud-btn hud-btn-icon" aria-label="Flip Jeep upright (shortcut R)" title="Flip Upright (R)">
+            <button id="btn-reset" type="button" class="hud-btn hud-btn-icon" aria-label="Flip vehicle upright (shortcut R)" title="Flip Upright (R)">
               <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
             </button>
             <button id="btn-fullscreen" type="button" class="hud-btn hud-btn-icon" aria-label="Toggle fullscreen landscape" title="Fullscreen Landscape">
@@ -242,11 +248,24 @@ export class HudManager {
             <button id="btn-touch-toggle" type="button" class="hud-btn hud-btn-icon desktop-only" aria-label="Show or hide on-screen touch controls" aria-pressed="false" title="Toggle Touch Controls">
               <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>
             </button>
-            <button id="btn-pause" type="button" class="hud-btn hud-btn-icon" aria-label="Pause & settings menu (shortcut Esc or P)" title="Pause / Settings (Esc / P)">
+            <button id="btn-pause" type="button" class="hud-btn hud-btn-icon" aria-label="Pause & settings menu (shortcut Esc)" title="Pause / Settings (Esc)">
               <svg viewBox="0 0 24 24" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
             </button>
           </div>
         </header>
+
+        <!-- Contextual Cargo Loading / Parking Progress Banner -->
+        <div id="context-prompt" class="context-prompt" role="status" aria-live="polite">
+          <span id="context-prompt-text"></span>
+          <button id="btn-context-action" type="button" class="context-action-btn" style="display:none">LOAD CARGO</button>
+          <progress id="context-progress" class="context-progress" max="100" value="0" style="display:none"></progress>
+        </div>
+
+        <!-- Friendly NPC Dialogue Banner (Rohan / Ananya) -->
+        <div id="npc-banner" class="npc-banner" role="status" aria-live="polite">
+          <strong id="npc-speaker"></strong>
+          <span id="npc-message"></span>
+        </div>
 
         <div id="alert-banner" class="alert-banner" role="status" aria-live="polite">
           <span id="alert-text">Out of fuel!</span>
@@ -260,9 +279,11 @@ export class HudManager {
             <aside id="desktop-hints" class="desktop-hints" aria-label="Keyboard controls">
               <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> Drive</span>
               <span><kbd>Space</kbd> HB</span>
-              <span><kbd>F</kbd> Horn</span>
+              <span><kbd>H</kbd> Horn</span>
+              <span><kbd>E</kbd> Cargo</span>
               <span><kbd>C</kbd> Cam</span>
-              <span><kbd>Esc</kbd> Menu</span>
+              <span><kbd>R</kbd> Reset</span>
+              <span><kbd>Esc</kbd> Pause</span>
             </aside>
 
             <div id="touch-left" class="touch-cluster touch-left" aria-label="Steering touch controls">
@@ -371,6 +392,19 @@ export class HudManager {
         </div>
       </dialog>
 
+      <!-- ===== MISSION BRIEFING <dialog> ===== -->
+      <dialog id="briefing-dialog" class="pause-dialog briefing-dialog" aria-labelledby="briefing-dialog-title">
+        <div class="dialog-inner">
+          <div class="dialog-header">
+            <h1 id="briefing-dialog-title" class="dialog-title">MISSION BRIEFING</h1>
+          </div>
+          <div id="briefing-content" class="briefing-content"></div>
+          <div class="dialog-actions">
+            <button id="btn-briefing-start" type="button" class="menu-btn menu-btn-primary" autofocus>BEGIN JOURNEY</button>
+          </div>
+        </div>
+      </dialog>
+
       <!-- ===== PAUSE / ADVANCED SETTINGS <dialog> ===== -->
       <dialog id="pause-dialog" class="pause-dialog settings-dialog" aria-labelledby="pause-dialog-title">
         <div class="dialog-inner">
@@ -393,13 +427,14 @@ export class HudManager {
             </div>
           </section>
 
+          <section class="settings-block" aria-label="Graphics quality preset">
+            <span class="settings-label" data-i18n="graphicsQuality">Graphics Quality (5 Presets)</span>
+            <div id="graphics-chips" class="chip-group chip-group-5">
+              ${GRAPHICS_OPTIONS.map((o) => `<button type="button" class="opt-chip" data-graphics="${o.id}">${o.label}</button>`).join('')}
+            </div>
+          </section>
+
           <div class="settings-two-col">
-            <section class="settings-block" aria-label="Graphics quality preset">
-              <span class="settings-label" data-i18n="graphicsQuality">Graphics Quality</span>
-              <div id="graphics-chips" class="chip-group chip-group-4">
-                ${GRAPHICS_OPTIONS.map((o) => `<button type="button" class="opt-chip" data-graphics="${o.id}">${o.label}</button>`).join('')}
-              </div>
-            </section>
             <section class="settings-block" aria-label="Language toggle">
               <span class="settings-label" data-i18n="language">Language</span>
               <div class="chip-group chip-group-2">
@@ -407,9 +442,6 @@ export class HudManager {
                 <button type="button" class="opt-chip" data-lang="hi">हिन्दी</button>
               </div>
             </section>
-          </div>
-
-          <div class="settings-two-col">
             <section class="settings-block" aria-label="Touch control layout">
               <span class="settings-label" data-i18n="touchLayout">Touch Layout</span>
               <div class="chip-group chip-group-2">
@@ -417,11 +449,11 @@ export class HudManager {
                 <button type="button" class="opt-chip" data-touch-layout="wheel" data-i18n="wheel">Wheel</button>
               </div>
             </section>
-            <section class="settings-block" aria-label="Display">
-              <span class="settings-label">Display</span>
-              <button id="btn-settings-fullscreen" type="button" class="opt-chip is-full" data-i18n="fullscreen">Fullscreen</button>
-            </section>
           </div>
+
+          <section class="settings-block" aria-label="Display">
+            <button id="btn-settings-fullscreen" type="button" class="opt-chip is-full" data-i18n="fullscreen">Fullscreen Landscape</button>
+          </section>
 
           <!-- Sensitivity Sliders -->
           <div class="settings-two-col">
@@ -441,15 +473,26 @@ export class HudManager {
             </section>
           </div>
 
-          <!-- Audio Settings -->
+          <!-- Separate Music & SFX Volume Sliders -->
           <section class="settings-block" aria-label="Audio settings">
-            <div class="settings-row">
-              <label for="volume-slider" class="settings-label" data-i18n="masterVolume">Master Volume</label>
-              <span id="volume-readout" class="volume-readout">70%</span>
+            <div class="settings-two-col">
+              <div>
+                <div class="settings-row">
+                  <label for="music-slider" class="settings-label">Music Volume</label>
+                  <span id="music-readout" class="volume-readout">45%</span>
+                </div>
+                <input type="range" id="music-slider" class="volume-slider" min="0" max="100" step="1" value="45" />
+              </div>
+              <div>
+                <div class="settings-row">
+                  <label for="volume-slider" class="settings-label">SFX Volume</label>
+                  <span id="volume-readout" class="volume-readout">78%</span>
+                </div>
+                <input type="range" id="volume-slider" class="volume-slider" min="0" max="100" step="1" value="78" />
+              </div>
             </div>
-            <div class="volume-controls">
-              <button id="btn-dialog-mute" type="button" class="hud-btn settings-mute-btn" aria-pressed="false">Mute</button>
-              <input type="range" id="volume-slider" class="volume-slider" min="0" max="100" step="1" value="70" aria-label="Master volume percentage" />
+            <div class="volume-controls" style="margin-top:6px">
+              <button id="btn-dialog-mute" type="button" class="hud-btn settings-mute-btn is-full" aria-pressed="false">Mute All Audio</button>
             </div>
           </section>
 
@@ -468,7 +511,7 @@ export class HudManager {
 
           <div id="pause-actions" class="dialog-actions">
             <button id="btn-pause-resume" type="button" class="menu-btn menu-btn-primary" autofocus data-i18n="resume">Resume</button>
-            <button id="btn-pause-modes" type="button" class="menu-btn" data-i18n="changeMode">Change Mode</button>
+            <button id="btn-pause-modes" type="button" class="menu-btn" data-i18n="changeMode">Levels</button>
             <button id="btn-pause-garage" type="button" class="menu-btn" data-i18n="openGarage">Open Garage</button>
             <button id="btn-pause-restart" type="button" class="menu-btn menu-btn-danger" data-i18n="restart">Restart</button>
             <button id="btn-pause-refuel" type="button" class="menu-btn menu-btn-subtle" data-i18n="refuel">Refuel</button>
@@ -483,6 +526,7 @@ export class HudManager {
     this.elGarageOverlay = this.container.querySelector('#garage-overlay');
     this.elDrivingHud = this.container.querySelector('#driving-hud');
     this.elGarageContent = this.container.querySelector('#garage-content');
+    this.btnMenuContinue = this.container.querySelector('#btn-menu-continue');
 
     this.elPauseDialog = this.container.querySelector('#pause-dialog');
     this.elPauseTitle = this.container.querySelector('#pause-dialog-title');
@@ -499,6 +543,9 @@ export class HudManager {
     this.elResultTitle = this.container.querySelector('#result-dialog-title');
     this.elResultContent = this.container.querySelector('#result-content');
     this.elResultActions = this.container.querySelector('#result-actions');
+    this.elBriefingDialog = this.container.querySelector('#briefing-dialog');
+    this.elBriefingContent = this.container.querySelector('#briefing-content');
+    this.btnBriefingStart = this.container.querySelector('#btn-briefing-start');
 
     this.elMenuCoins = this.container.querySelector('#menu-coins');
     this.elMenuPlayerLvl = this.container.querySelector('#menu-player-lvl');
@@ -508,14 +555,23 @@ export class HudManager {
     this.elHudDistance = this.container.querySelector('#hud-distance');
 
     this.elMissionHud = this.container.querySelector('#mission-hud');
+    this.elMissionStageBadge = this.container.querySelector('#mission-stage-badge');
     this.elMissionTitle = this.container.querySelector('#mission-title');
     this.elMissionTimer = this.container.querySelector('#mission-timer');
     this.elMissionObjective = this.container.querySelector('#mission-objective');
     this.elMissionCpBadge = this.container.querySelector('#mission-cp-badge');
     this.elMissionCpDist = this.container.querySelector('#mission-cp-dist');
-    this.elMissionSafetyRow = this.container.querySelector('#mission-safety-row');
-    this.elMissionSafetyFill = this.container.querySelector('#mission-safety-fill');
-    this.elMissionSafetyVal = this.container.querySelector('#mission-safety-val');
+    this.elMissionDirArrow = this.container.querySelector('#mission-dir-arrow');
+    this.elMissionCargoBadge = this.container.querySelector('#mission-cargo-badge');
+    this.elMissionProgress = this.container.querySelector('#mission-progress-bar');
+
+    this.elContextPrompt = this.container.querySelector('#context-prompt');
+    this.elContextPromptText = this.container.querySelector('#context-prompt-text');
+    this.btnContextAction = this.container.querySelector('#btn-context-action');
+    this.elContextProgress = this.container.querySelector('#context-progress');
+    this.elNpcBanner = this.container.querySelector('#npc-banner');
+    this.elNpcSpeaker = this.container.querySelector('#npc-speaker');
+    this.elNpcMessage = this.container.querySelector('#npc-message');
 
     this.elSpeed = this.container.querySelector('#hud-speed');
     this.elGear = this.container.querySelector('#hud-gear');
@@ -551,6 +607,8 @@ export class HudManager {
 
     this.elIconSoundOn = this.container.querySelector('#icon-sound-on');
     this.elIconSoundOff = this.container.querySelector('#icon-sound-off');
+    this.elMusicSlider = this.container.querySelector('#music-slider');
+    this.elMusicReadout = this.container.querySelector('#music-readout');
     this.elVolumeSlider = this.container.querySelector('#volume-slider');
     this.elVolumeReadout = this.container.querySelector('#volume-readout');
     this.elCamSensSlider = this.container.querySelector('#cam-sens-slider');
@@ -585,79 +643,68 @@ export class HudManager {
         const wx = half - (px / size) * worldSize;
         const wz = half - (py / size) * worldSize;
         const water = getWaterChannelFactor(wx, wz);
-        const trail = this.terrain.getTrailFactor(wx, wz);
 
-        let col = '#4b6637';
-        const zone = this.terrain.getZoneAt(wx, wz);
-        if (zone === 'SNOW PEAK') col = '#c9d8e2';
-        else if (zone === 'MOUNTAINS') col = '#6f6960';
-        else if (zone === 'JUNGLE') col = '#265328';
-        else if (zone === 'DESERT') col = '#d8b06d';
-        else if (zone === 'RIVER') col = '#446848';
-
-        if (trail > 0.45) col = zone === 'SNOW PEAK' ? '#9cb0be' : zone === 'DESERT' ? '#bd8f52' : '#a8875e';
-        if (water > 0.2) col = '#2a8fa8';
+        let col = '#4a6b39';
+        if (wz > 30) col = '#657a55';
+        if (wz > 95) col = '#7a756c';
+        if (wx > 30 && wz < 10) col = '#2c572e';
+        if (wx < -115 && wz > -68 && wz < 5) col = '#4e7942';
+        if (water > 0.22) col = '#2994b8';
 
         ctx.fillStyle = col;
         ctx.fillRect(px, py, step, step);
       }
     }
 
-    for (const p of ICE_PATCHES) {
-      const [mx, my] = toMap(p.x, p.z);
-      ctx.save();
-      ctx.translate(mx, my);
-      ctx.rotate(p.rotation);
-      ctx.fillStyle = 'rgba(135, 210, 240, 0.85)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, (p.rx / worldSize) * size, (p.rz / worldSize) * size, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
+    // Draw muddy patches
     for (const p of MUD_PATCHES) {
       const [mx, my] = toMap(p.x, p.z);
       ctx.save();
       ctx.translate(mx, my);
       ctx.rotate(p.rotation);
-      ctx.fillStyle = 'rgba(82, 52, 28, 0.88)';
+      ctx.fillStyle = 'rgba(72, 46, 22, 0.9)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, (p.rx / worldSize) * size, (p.rz / worldSize) * size, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, (p.rx / worldSize) * size * 1.4, (p.rz / worldSize) * size * 1.4, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
+    // Draw continuous connected 15-location spline road
+    ctx.strokeStyle = '#d1b68e';
+    ctx.lineWidth = 2.8;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ROAD_POINTS.forEach((pt, idx) => {
+      const [mx, my] = toMap(pt.x, pt.z);
+      if (idx === 0) ctx.moveTo(mx, my);
+      else ctx.lineTo(mx, my);
+    });
+    ctx.stroke();
+
+    // Wooden bridge highlight
     if (this.environmentManager) {
       for (const b of this.environmentManager.bridges) {
         const [mx, my] = toMap(b.x, b.z);
         ctx.save();
         ctx.translate(mx, my);
         ctx.rotate(b.yaw);
-        ctx.fillStyle = b.broken ? '#e05246' : b.snowy ? '#e2f1f8' : '#d4a373';
-        ctx.fillRect(-3, -6, 6, 12);
-        ctx.restore();
-      }
-      for (const t of this.environmentManager.tunnels) {
-        const [mx, my] = toMap(t.x, t.z);
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(t.yaw);
-        ctx.fillStyle = '#1f2937';
-        ctx.strokeStyle = '#e59a28';
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(-3.5, -6, 7, 12);
-        ctx.strokeRect(-3.5, -6, 7, 12);
+        ctx.fillStyle = '#d4a373';
+        ctx.fillRect(-2.5, -5, 5, 10);
         ctx.restore();
       }
     }
 
-    for (const r of this.terrain.ramps) {
-      const [mx, my] = toMap(r.x, r.z);
-      ctx.fillStyle = '#e59a28';
-      ctx.fillRect(mx - 2.2, my - 2.2, 4.4, 4.4);
+    // Subtle dots for all 15 named locations
+    for (const loc of LEVEL1_LOCATIONS) {
+      const [mx, my] = toMap(loc.x, loc.z);
+      ctx.fillStyle = loc.id === 1 ? '#38bdf8' : loc.id === 15 ? '#34d399' : '#fde68a';
+      ctx.beginPath();
+      ctx.arc(mx, my, loc.id === 1 || loc.id === 15 ? 2.8 : 1.6, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.lineWidth = 2;
     ctx.strokeRect(2, 2, size - 4, size - 4);
     this._minimapStatic = off;
@@ -726,6 +773,14 @@ export class HudManager {
   }
 
   _bindEvents() {
+    this.btnMenuContinue.addEventListener('click', () => {
+      this.soundManager.playChime('click');
+      if (this.callbacks.onContinueCampaign) this.callbacks.onContinueCampaign();
+    });
+    this.btnContextAction.addEventListener('click', () => {
+      this.soundManager.playChime('click');
+      if (this.callbacks.onInteract) this.callbacks.onInteract();
+    });
     this.container.querySelector('#btn-menu-play').addEventListener('click', () => {
       this.soundManager.playChime('click');
       this.openModeModal();
@@ -980,10 +1035,16 @@ export class HudManager {
       if (this.callbacks.onPauseClosed) this.callbacks.onPauseClosed();
     });
 
+    this.elMusicSlider.addEventListener('input', () => {
+      const val = Number(this.elMusicSlider.value);
+      this.soundManager.unlock();
+      this.soundManager.setMusicVolume(val / 100);
+      this._syncAudioControls();
+    });
     this.elVolumeSlider.addEventListener('input', () => {
       const val = Number(this.elVolumeSlider.value);
       this.soundManager.unlock();
-      this.soundManager.setVolume(val / 100);
+      this.soundManager.setSfxVolume(val / 100);
       this._syncAudioControls();
     });
     this.elDialogMuteBtn.addEventListener('click', () => {
@@ -1055,7 +1116,7 @@ export class HudManager {
               <span class="lb-rank">#${i + 1}</span>
               <div class="lb-driver">
                 <strong>${r.name || 'Driver'}${isSelf ? ' (You)' : ''}</strong>
-                <small>Lv.${r.level || 1} · ${r.missionsCompleted || 0}/3 Career</small>
+                <small>Lv.${r.level || 1} · ${r.missionsCompleted || 0} Deliveries</small>
               </div>
               <span class="lb-score">${metric}</span>
             </div>
@@ -1065,18 +1126,63 @@ export class HudManager {
     `;
   }
 
+  openBriefingModal(def, onStart) {
+    const b = def.briefing;
+    this.elBriefingContent.innerHTML = `
+      <div class="briefing-hero">
+        <div class="briefing-meta-row">
+          <span class="mode-badge">LEVEL ${def.level}</span>
+          <span class="stat-chip">${def.difficulty}</span>
+          <span class="stat-chip">${def.missionType}</span>
+          <span class="stat-chip">⏱ ${def.targetPlaytime}</span>
+        </div>
+        <h2 class="briefing-title">${def.title}</h2>
+        <div class="briefing-speaker">${b.speaker}</div>
+        <p class="briefing-story">"${b.story}"</p>
+      </div>
+      <div class="briefing-box">
+        <strong>CARGO:</strong> ${b.cargo}<br/>
+        <strong>REWARDS:</strong> ${b.rewards}
+      </div>
+      <ol class="briefing-stages">
+        ${b.stages.map((s) => `<li>${s}</li>`).join('')}
+      </ol>
+      <div class="briefing-controls-hint">
+        <strong>PC:</strong> WASD/Arrows · Space HB · H Horn · E/F Load Cargo · C Cam · R Reset · Esc Pause<br/>
+        <strong>Mobile:</strong> Left/Right Steer · Gas/Brake/Reverse · HB · Horn · Cam · Pause
+      </div>
+    `;
+    const btn = this.btnBriefingStart;
+    const handler = () => {
+      btn.removeEventListener('click', handler);
+      if (this.elBriefingDialog.open) this.elBriefingDialog.close();
+      if (onStart) onStart();
+    };
+    btn.addEventListener('click', handler);
+    if (!this.elBriefingDialog.open) this.elBriefingDialog.showModal();
+  }
+
+  showNpcMessage(speaker, message) {
+    if (!this.elNpcBanner) return;
+    this.elNpcSpeaker.textContent = speaker;
+    this.elNpcMessage.textContent = message;
+    this.elNpcBanner.classList.add('is-visible');
+    if (this._npcTimer) clearTimeout(this._npcTimer);
+    this._npcTimer = setTimeout(() => {
+      this.elNpcBanner.classList.remove('is-visible');
+    }, 5200);
+  }
+
   openModeModal() {
     const p = this.playerManager.getSummary();
-    const bestTime = p.bestTimeChallengeSec !== null ? `Best: ${p.bestTimeChallengeSec}s` : 'No record yet';
-
     this.elModeContent.innerHTML = `
-      <div class="mode-section-label">CAREER MODE (MISSIONS)</div>
+      <div class="mode-section-label">CAMPAIGN LEVELS</div>
       <div class="career-grid">
         ${CAREER_LEVELS.map((lvl) => {
           const unlocked = lvl.level <= p.unlockedCareerLevel;
           const completed = p.completedLevels.includes(lvl.level);
-          const bestSafe = p.bestSafetyByLevel[lvl.level];
-          const badge = completed ? 'DONE' : unlocked ? 'PLAY' : 'LOCKED';
+          const bestCargo = p.bestCargoByLevel?.[lvl.level];
+          const badge = completed ? 'DONE' : unlocked ? 'UNLOCKED' : 'LOCKED';
           return `
             <button type="button" class="mode-card ${unlocked ? '' : 'is-locked'} ${completed ? 'is-done' : ''}" data-career-level="${lvl.level}" ${unlocked ? '' : 'disabled'}>
               <div class="mode-card-top">
@@ -1084,32 +1190,24 @@ export class HudManager {
                 <span class="mode-badge ${completed ? 'is-done' : unlocked ? '' : 'is-locked'}">${badge}</span>
               </div>
               <div class="mode-card-meta">
-                <span>⏱ ${formatClock(lvl.timeLimitSec)}</span>
+                <span>${lvl.difficulty}</span>
+                <span>${lvl.missionType}</span>
+                <span>⏱ ${lvl.targetPlaytime}</span>
                 <span>🪙 +${lvl.rewards.coins}</span>
                 <span>⭐ +${lvl.rewards.xp} XP</span>
-                ${bestSafe !== undefined ? `<span>🛡 ${bestSafe}%</span>` : ''}
+                ${bestCargo !== undefined ? `<span>📦 ${bestCargo}%</span>` : ''}
               </div>
             </button>
           `;
         }).join('')}
       </div>
 
-      <div class="mode-section-label">OTHER MODES</div>
+      <div class="mode-section-label">EXPLORATION</div>
       <div class="mode-alt-grid">
         <button type="button" id="btn-start-free" class="mode-card">
           <div class="mode-card-top">
-            <div><strong>Free Drive</strong><small>Explore Mountains, Snow, Jungle, River &amp; Desert</small></div>
+            <div><strong>${FREE_DRIVE_DEF.title}</strong><small>${FREE_DRIVE_DEF.subtitle}</small></div>
             <span class="mode-badge">ROAM</span>
-          </div>
-        </button>
-        <button type="button" id="btn-start-timetrial" class="mode-card">
-          <div class="mode-card-top">
-            <div><strong>Checkpoint Challenge</strong><small>${TIME_TRIAL_DEF.subtitle}</small></div>
-            <span class="mode-badge">SPRINT</span>
-          </div>
-          <div class="mode-card-meta">
-            <span>${bestTime}</span>
-            <span>🪙 +${TIME_TRIAL_DEF.rewards.coins}</span>
           </div>
         </button>
       </div>
@@ -1127,11 +1225,6 @@ export class HudManager {
       this.soundManager.playChime('click');
       if (this.elModeDialog.open) this.elModeDialog.close();
       if (this.callbacks.onSelectFreeDrive) this.callbacks.onSelectFreeDrive();
-    });
-    this.elModeContent.querySelector('#btn-start-timetrial').addEventListener('click', () => {
-      this.soundManager.playChime('click');
-      if (this.elModeDialog.open) this.elModeDialog.close();
-      if (this.callbacks.onSelectTimeTrial) this.callbacks.onSelectTimeTrial();
     });
 
     if (!this.elModeDialog.open) this.elModeDialog.showModal();
@@ -1157,9 +1250,9 @@ export class HudManager {
 
       <div class="profile-stats-grid">
         <div class="pstat-card"><span>Distance</span><strong>${this._formatDistance(p.totalDistanceM)}</strong></div>
-        <div class="pstat-card"><span>Missions</span><strong>${p.missionsCompleted}</strong></div>
-        <div class="pstat-card"><span>Career</span><strong>${p.completedLevels.length}/3</strong></div>
-        <div class="pstat-card"><span>Best Sprint</span><strong>${p.bestTimeChallengeSec !== null ? `${p.bestTimeChallengeSec}s` : '—'}</strong></div>
+        <div class="pstat-card"><span>Deliveries</span><strong>${p.missionsCompleted}</strong></div>
+        <div class="pstat-card"><span>Level 2</span><strong>${p.unlockedCareerLevel >= 2 ? 'UNLOCKED' : 'LOCKED'}</strong></div>
+        <div class="pstat-card"><span>Best Cargo</span><strong>${p.bestCargoByLevel?.[1] !== undefined ? `${p.bestCargoByLevel[1]}%` : '—'}</strong></div>
       </div>
 
       <div class="mode-section-label">ACHIEVEMENTS (${p.achievements.length}/${p.achievementsList.length})</div>
@@ -1187,43 +1280,36 @@ export class HudManager {
 
   openResultModal(result) {
     const isWin = result.status === 'completed';
-    this.elResultTitle.textContent = isWin ? 'MISSION COMPLETE' : 'MISSION FAILED';
+    this.elResultTitle.textContent = isWin ? 'MISSION COMPLETED!' : 'MISSION FAILED';
     this.elResultTitle.style.color = isWin ? '#5eead4' : '#fca5a5';
 
     this.elResultContent.innerHTML = isWin
       ? `
-        <div class="result-subtitle">${result.title}</div>
+        <div class="result-subtitle">${result.title} — Cargo Delivered!</div>
         <div class="profile-stats-grid">
-          <div class="pstat-card"><span>Time</span><strong>${result.elapsedSec}s</strong></div>
-          <div class="pstat-card"><span>Rewards</span><strong>🪙 +${result.coinReward}</strong></div>
+          <div class="pstat-card"><span>Time</span><strong>${formatClock(result.elapsedSec)}</strong></div>
+          <div class="pstat-card"><span>Coins</span><strong>🪙 +${result.coinReward}</strong></div>
           <div class="pstat-card"><span>XP Earned</span><strong>+${result.xpReward} XP</strong></div>
-          <div class="pstat-card"><span>Safety</span><strong>${result.safetyScore !== null ? `${result.safetyScore}%` : 'N/A'}</strong></div>
+          <div class="pstat-card"><span>Cargo</span><strong>${result.cargoIntegrity}%</strong></div>
         </div>
+        ${result.unlockedLevel2 ? '<div class="result-unlock-banner">🔓 Level 2: Alpine Summit Expedition Unlocked &amp; Saved!</div>' : ''}
       `
       : `
-        <div class="result-subtitle">${result.title}</div>
+        <div class="result-subtitle">${result.title} (Stage ${result.stage || 1}/6)</div>
         <p class="result-fail-reason">${result.reason}</p>
         <div class="profile-stats-grid">
-          <div class="pstat-card"><span>Elapsed</span><strong>${result.elapsedSec}s</strong></div>
-          <div class="pstat-card"><span>Safety</span><strong>${result.safetyScore}%</strong></div>
+          <div class="pstat-card"><span>Time</span><strong>${formatClock(result.elapsedSec)}</strong></div>
+          <div class="pstat-card"><span>Cargo</span><strong>${result.cargoIntegrity ?? 100}%</strong></div>
         </div>
       `;
 
     this.elResultActions.innerHTML = `
-      ${isWin && result.hasNextLevel ? `<button id="btn-result-next" type="button" class="menu-btn menu-btn-primary">Next Level</button>` : ''}
-      <button id="btn-result-retry" type="button" class="menu-btn ${isWin && result.hasNextLevel ? '' : 'menu-btn-primary'}">Retry</button>
-      <button id="btn-result-modes" type="button" class="menu-btn">Select Mode</button>
+      <button id="btn-result-retry" type="button" class="menu-btn menu-btn-primary">${isWin ? 'Play Again' : 'Retry Level 1'}</button>
+      <button id="btn-result-modes" type="button" class="menu-btn">Level Select</button>
       <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
     `;
 
     const closeRes = () => { if (this.elResultDialog.open) this.elResultDialog.close(); };
-    const nextBtn = this.elResultActions.querySelector('#btn-result-next');
-    if (nextBtn) {
-      nextBtn.addEventListener('click', () => {
-        closeRes();
-        if (this.callbacks.onSelectCareer) this.callbacks.onSelectCareer(result.level + 1);
-      });
-    }
     this.elResultActions.querySelector('#btn-result-retry').addEventListener('click', () => {
       closeRes();
       if (this.callbacks.onRestartRun) this.callbacks.onRestartRun();
@@ -1244,6 +1330,9 @@ export class HudManager {
     const p = this.playerManager.getSummary();
     if (this.elMenuPlayerLvl) this.elMenuPlayerLvl.textContent = String(p.level);
     if (this.elMenuPlayerName) this.elMenuPlayerName.textContent = p.name;
+    if (this.btnMenuContinue) {
+      this.btnMenuContinue.style.display = p.hasPlayedCampaign ? 'block' : 'none';
+    }
   }
 
   _syncWorldSettingsUI() {
@@ -1280,15 +1369,24 @@ export class HudManager {
   }
 
   _syncAudioControls() {
-    const pct = Math.round(this.soundManager.volume * 100);
+    const musicPct = Math.round((this.soundManager.musicVolume ?? 0.45) * 100);
+    const sfxPct = Math.round((this.soundManager.sfxVolume ?? 0.78) * 100);
     const muted = this.soundManager.muted;
 
-    this.elVolumeSlider.value = String(pct);
+    if (this.elMusicSlider) {
+      this.elMusicSlider.value = String(musicPct);
+      this.elMusicSlider.style.setProperty('--attr-min', '0');
+      this.elMusicSlider.style.setProperty('--attr-max', '100');
+      this.elMusicSlider.style.setProperty('--control-value', String(musicPct));
+      this.elMusicReadout.textContent = muted ? 'Muted' : `${musicPct}%`;
+    }
+
+    this.elVolumeSlider.value = String(sfxPct);
     this.elVolumeSlider.style.setProperty('--attr-min', '0');
     this.elVolumeSlider.style.setProperty('--attr-max', '100');
-    this.elVolumeSlider.style.setProperty('--control-value', String(pct));
-    this.elVolumeSlider.setAttribute('aria-valuetext', `${pct}%`);
-    this.elVolumeReadout.textContent = muted ? 'Muted' : `${pct}%`;
+    this.elVolumeSlider.style.setProperty('--control-value', String(sfxPct));
+    this.elVolumeSlider.setAttribute('aria-valuetext', `${sfxPct}%`);
+    this.elVolumeReadout.textContent = muted ? 'Muted' : `${sfxPct}%`;
 
     this.btnMute.setAttribute('aria-pressed', String(muted));
     this.btnMute.classList.toggle('is-muted', muted);
@@ -1296,7 +1394,7 @@ export class HudManager {
     this.elIconSoundOff.style.display = muted ? '' : 'none';
 
     this.elDialogMuteBtn.setAttribute('aria-pressed', String(muted));
-    this.elDialogMuteBtn.textContent = muted ? this._t('unmute') : this._t('mute');
+    this.elDialogMuteBtn.textContent = muted ? this._t('unmute') : 'Mute All Audio';
   }
 
   syncAudioUI() {
@@ -1685,12 +1783,15 @@ export class HudManager {
       const cp = this.missionManager.getActiveCheckpoint();
       this.elMissionTitle.textContent = m.title;
       this.elMissionObjective.textContent = cp ? cp.label : m.objective;
+      if (this.elMissionStageBadge) {
+        this.elMissionStageBadge.textContent = `STAGE ${this.missionManager.stageNumber}/${this.missionManager.totalStages}`;
+      }
 
       const tStr = formatClock(this.missionManager.timeRemaining);
       if (tStr !== this._lastTimerText) {
         this._lastTimerText = tStr;
         this.elMissionTimer.textContent = tStr;
-        this.elMissionTimer.classList.toggle('is-urgent', this.missionManager.timeRemaining <= 20);
+        this.elMissionTimer.classList.toggle('is-urgent', this.missionManager.timeRemaining <= 60);
       }
 
       const cpText = `CP ${this.missionManager.checkpointIndex + 1}/${m.checkpoints.length}`;
@@ -1700,16 +1801,54 @@ export class HudManager {
       }
       this.elMissionCpDist.textContent = `${Math.round(this.missionManager.distanceToNext)} m`;
 
-      this.elMissionSafetyRow.style.display = m.trackSafety ? 'grid' : 'none';
-      if (m.trackSafety) {
-        const sPct = Math.round(this.missionManager.passengerSafety);
-        if (sPct !== this._lastSafety) {
-          this._lastSafety = sPct;
-          this.elMissionSafetyFill.style.width = `${sPct}%`;
-          this.elMissionSafetyVal.textContent = `${sPct}%`;
-          this.elMissionSafetyFill.classList.toggle('is-critical', sPct < 45);
+      // Rotate relative compass direction arrow toward checkpoint
+      if (this.elMissionDirArrow) {
+        const deg = -((this.missionManager.directionAngleRad || 0) * 180) / Math.PI;
+        this.elMissionDirArrow.style.transform = `rotate(${deg.toFixed(0)}deg)`;
+      }
+
+      // Live Cargo status badge
+      if (this.elMissionCargoBadge) {
+        const cs = this.missionManager.cargoState;
+        if (cs === 'loaded') {
+          this.elMissionCargoBadge.textContent = `CARGO: ${Math.round(this.missionManager.cargoIntegrity)}%`;
+          this.elMissionCargoBadge.className = 'mission-cargo is-loaded';
+        } else if (cs === 'delivered') {
+          this.elMissionCargoBadge.textContent = 'CARGO: DELIVERED';
+          this.elMissionCargoBadge.className = 'mission-cargo is-delivered';
+        } else {
+          this.elMissionCargoBadge.textContent = 'CARGO: UNLOADED';
+          this.elMissionCargoBadge.className = 'mission-cargo is-unloaded';
         }
       }
+
+      // Semantic <progress> Mission Progress bar
+      if (this.elMissionProgress) {
+        this.elMissionProgress.value = this.missionManager.progressPct || 0;
+      }
+
+      // Contextual Load Cargo / Park Holding Progress prompt
+      const prompt = this.missionManager.contextPrompt;
+      if (prompt) {
+        this.elContextPrompt.classList.add('is-visible');
+        this.elContextPromptText.textContent = prompt.text;
+        if (prompt.actionLabel) {
+          this.btnContextAction.style.display = 'inline-flex';
+          this.btnContextAction.textContent = prompt.actionLabel;
+        } else {
+          this.btnContextAction.style.display = 'none';
+        }
+        if (typeof prompt.progress === 'number') {
+          this.elContextProgress.style.display = 'block';
+          this.elContextProgress.value = prompt.progress;
+        } else {
+          this.elContextProgress.style.display = 'none';
+        }
+      } else {
+        this.elContextPrompt.classList.remove('is-visible');
+      }
+    } else if (this.elContextPrompt) {
+      this.elContextPrompt.classList.remove('is-visible');
     }
 
     if (vehicle.outOfFuel) {

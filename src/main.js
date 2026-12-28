@@ -16,11 +16,13 @@ import { HudManager } from './ui/HudManager.js';
 import { PostProcessingPipeline } from './graphics/PostProcessing.js';
 import './styles.css';
 
+// 5 Graphics Presets: LOW | MEDIUM | HIGH | ULTRA | ULTRA-HIGH (up to 4K-style PC fidelity)
 const GRAPHICS_PROFILES = {
-  low: { pixelRatioMax: 1.0, shadows: false, shadowSize: 512, far: 280, particleDensity: 0.35 },
-  medium: { pixelRatioMax: 1.25, shadows: true, shadowSize: 512, far: 360, particleDensity: 0.6 },
-  high: { pixelRatioMax: 1.5, shadows: true, shadowSize: 1024, far: 440, particleDensity: 0.85 },
-  ultra: { pixelRatioMax: 2.0, shadows: true, shadowSize: 1024, far: 520, particleDensity: 1.0 },
+  low: { pixelRatioMax: 1.0, shadows: false, shadowSize: 512, far: 300, particleDensity: 0.35, anisotropy: 1 },
+  medium: { pixelRatioMax: 1.25, shadows: true, shadowSize: 512, far: 380, particleDensity: 0.6, anisotropy: 2 },
+  high: { pixelRatioMax: 1.5, shadows: true, shadowSize: 1024, far: 460, particleDensity: 0.85, anisotropy: 4 },
+  ultra: { pixelRatioMax: 2.0, shadows: true, shadowSize: 1536, far: 540, particleDensity: 1.0, anisotropy: 8 },
+  ultra_high: { pixelRatioMax: 2.5, shadows: true, shadowSize: 2048, far: 640, particleDensity: 1.0, anisotropy: 16 },
 };
 
 function isMobileDevice() {
@@ -50,16 +52,16 @@ function dismissLoadingScreen() {
 }
 
 function createSkyDome() {
-  const skyGeo = new THREE.SphereGeometry(360, 40, 24);
+  const skyGeo = new THREE.SphereGeometry(480, 40, 24);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     uniforms: {
-      topColor: { value: new THREE.Color('#2c6aa0') },
-      horizonColor: { value: new THREE.Color('#dce3de') },
-      groundColor: { value: new THREE.Color('#9c8b70') },
-      sunDir: { value: new THREE.Vector3(0.48, 0.42, 0.76).normalize() },
-      sunColor: { value: new THREE.Color('#fff2cf') },
+      topColor: { value: new THREE.Color('#2874b8') },
+      horizonColor: { value: new THREE.Color('#dbeaf2') },
+      groundColor: { value: new THREE.Color('#7f9468') },
+      sunDir: { value: new THREE.Vector3(0.55, 0.48, 0.68).normalize() },
+      sunColor: { value: new THREE.Color('#fff5d6') },
       moonDir: { value: new THREE.Vector3(-0.38, 0.44, 0.81).normalize() },
       nightAmt: { value: 0.0 },
       uTime: { value: 0.0 },
@@ -85,33 +87,28 @@ function createSkyDome() {
       void main() {
         vec3 dir = normalize(vWorldPosition);
         float h = dir.y;
-        vec3 col = mix(horizonColor, topColor, pow(max(h, 0.0), 0.55));
+        vec3 col = mix(horizonColor, topColor, pow(max(h, 0.0), 0.52));
         col = mix(groundColor, col, smoothstep(-0.18, 0.04, h));
 
-        // Sun glow & crisp solar disk (day / sunrise / sunset)
         float sunAmt = max(dot(dir, sunDir), 0.0);
         float dayFade = 1.0 - nightAmt * 0.92;
         col += sunColor * pow(sunAmt, 12.0) * 0.28 * dayFade;
         col += sunColor * smoothstep(0.996, 0.999, sunAmt) * 1.15 * dayFade;
 
-        // Realistic Moon disc & cool silvery-blue atmospheric halo (night!)
         if (nightAmt > 0.02) {
           float moonDot = max(dot(dir, moonDir), 0.0);
           vec3 moonCol = vec3(0.76, 0.86, 1.0);
           col += moonCol * pow(moonDot, 16.0) * 0.34 * nightAmt;
           col += vec3(0.92, 0.96, 1.0) * smoothstep(0.9972, 0.9988, moonDot) * 1.65 * nightAmt;
-          // Faint cool atmospheric blue Milky Way band
-          float band = exp(-pow(abs(dir.x * 0.65 + dir.y * 0.35 - 0.15) * 4.5, 2.0));
-          col += vec3(0.06, 0.1, 0.18) * band * smoothstep(0.05, 0.45, h) * nightAmt;
         }
 
-        // Subtle high-altitude drifting clouds
+        // Smooth moving sunny morning clouds
         if (h > 0.03) {
-          vec2 cuv = dir.xz / (h + 0.18) * 1.35 + vec2(uTime * 0.008, uTime * 0.003);
+          vec2 cuv = dir.xz / (h + 0.16) * 1.45 + vec2(uTime * 0.012, uTime * 0.005);
           float cloud = sin(cuv.x * 2.1 + sin(cuv.y * 1.7)) * cos(cuv.y * 1.9 - cos(cuv.x * 1.4));
-          cloud = smoothstep(0.18, 0.78, cloud * 0.5 + 0.5) * smoothstep(0.03, 0.26, h);
-          vec3 cloudTint = mix(vec3(0.95, 0.96, 0.98), vec3(0.18, 0.24, 0.36), nightAmt);
-          col = mix(col, cloudTint, cloud * (0.28 - nightAmt * 0.12));
+          cloud = smoothstep(0.14, 0.76, cloud * 0.5 + 0.5) * smoothstep(0.03, 0.24, h);
+          vec3 cloudTint = mix(vec3(0.97, 0.98, 1.0), vec3(0.2, 0.26, 0.38), nightAmt);
+          col = mix(col, cloudTint, cloud * (0.42 - nightAmt * 0.2));
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -121,19 +118,14 @@ function createSkyDome() {
   return new THREE.Mesh(skyGeo, skyMat);
 }
 
-/**
- * Main entry point orchestrating Phase 5: Desert Dunes, Tire Marks & Particle Trails,
- * Loading Screen, Fullscreen, Advanced Settings (Camera/Steer Sensitivity, Wheel Layout, EN/HI),
- * Firebase Cloud Save & Online Leaderboard, and mobile/PC performance optimization.
- */
 function isMobilePortrait() {
   const isPortrait = window.innerHeight > window.innerWidth;
   if (!isPortrait) return false;
-  const isTouch =
+  return (
     (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
     navigator.maxTouchPoints > 0 ||
-    Math.min(window.innerWidth, window.innerHeight) <= 768;
-  return isTouch;
+    Math.min(window.innerWidth, window.innerHeight) <= 768
+  );
 }
 
 function getLogicalViewport() {
@@ -159,16 +151,15 @@ class OffroadGame {
     this.hudContainer = document.getElementById('hud-layer');
     this.gameMode = 'menu'; // 'menu' | 'garage' | 'playing' | 'paused'
 
-    // Apply CSS 16:9 Landscape fallback immediately before creating renderer/camera
     this._applyOrientationClass();
     attemptNativeLandscapeLock();
-
     updateLoadingScreen(15, 'Initializing 3D renderer...');
 
     const initVp = getLogicalViewport();
     this.isMobile = isMobileDevice();
     this._fpsFrames = 0;
     this._fpsAccum = 0;
+
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
       antialias: !this.isMobile,
@@ -182,12 +173,12 @@ class OffroadGame {
     this.renderer.setSize(initVp.w, initVp.h, false);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#c8d8e0');
-    this.scene.fog = new THREE.FogExp2('#cfd6d2', 0.0034);
+    this.scene.background = new THREE.Color('#c8e1f0');
+    this.scene.fog = new THREE.FogExp2('#cfe3ed', 0.0028);
     this.skyDome = createSkyDome();
     this.scene.add(this.skyDome);
 
-    this.camera = new THREE.PerspectiveCamera(58, initVp.w / initVp.h, 0.15, 480);
+    this.camera = new THREE.PerspectiveCamera(58, initVp.w / initVp.h, 0.15, 560);
     this._setupLights();
 
     this.soundManager = new SoundManager();
@@ -205,13 +196,13 @@ class OffroadGame {
     this.playerManager = new PlayerManager({
       onAchievement: (ach) => {
         this.soundManager.playChime('upgrade');
-        if (this.hud) this.hud.showToast(`🏆 Achievement: ${ach.name} (+${ach.xp} XP)`);
+        if (this.hud) this.hud.showToast(`Achievement: ${ach.name} (+${ach.xp} XP)`);
       },
       onLevelUp: (lvl) => {
         this.soundManager.playChime('upgrade');
         if (this.hud) {
           this.hud.syncProfileBadge();
-          this.hud.showToast(`⭐ Level Up! Now Lv.${lvl}`);
+          this.hud.showToast(`Level Up! Now Lv.${lvl}`);
         }
       },
     });
@@ -230,30 +221,39 @@ class OffroadGame {
       },
     });
 
-    updateLoadingScreen(35, this.i18n.t('loadingWorld'));
-
+    updateLoadingScreen(35, 'Building 15-location mountain world...');
     this.physicsWorld = new PhysicsWorld();
     this.terrain = new Terrain(this.scene, this.physicsWorld);
     this.environmentManager = new EnvironmentManager(this.scene, this.physicsWorld, this.terrain);
 
-    updateLoadingScreen(60, this.i18n.t('loadingWeather'));
-
+    updateLoadingScreen(60, 'Setting up sunny morning sky & weather...');
     this.weatherManager = new WeatherManager(this.scene, this.sunLight, this.hemiLight, this.skyDome, this.renderer);
 
     this.missionManager = new MissionManager(this.scene, this.terrain, {
+      onCargoLoaded: () => {
+        this.soundManager.playChime('upgrade');
+        this.playerManager.recordCargoLoaded();
+        this.hud.showToast('Cargo Loaded! Secured on vehicle (100%).');
+      },
+      onNpcDialog: (dlg) => {
+        this.soundManager.playChime('coin');
+        this.hud.showNpcMessage(dlg.speaker, dlg.message);
+      },
       onCheckpointReached: (cp) => {
         this.soundManager.playChime('coin');
-        const bonusTxt = cp.bonusSec > 0 ? ` (+${cp.bonusSec}s)` : '';
-        this.hud.showToast(`Checkpoint ${cp.index}/${cp.total}${bonusTxt}`);
+        const msg = cp.isRestArea
+          ? `Stage ${cp.stage} Checkpoint: Rest Area reached!`
+          : cp.tutorial
+          ? cp.tutorial
+          : `Checkpoint: ${cp.label}`;
+        this.hud.showToast(msg);
       },
       onMissionComplete: (result) => {
-        this.soundManager.playChime('upgrade');
+        this.soundManager.playChime('mission_complete');
         this.garageManager.addCoins(result.coinReward);
         this.playerManager.recordMissionComplete({
-          mode: result.mode,
           levelNumber: result.level,
-          safetyScore: result.safetyScore,
-          elapsedSec: result.elapsedSec,
+          cargoIntegrity: result.cargoIntegrity,
           xpReward: result.xpReward,
         });
         this.firebaseManager.syncCloudSave(this.garageManager.save, this.playerManager.profile);
@@ -268,8 +268,7 @@ class OffroadGame {
       },
     });
 
-    updateLoadingScreen(85, this.i18n.t('loadingVehicles'));
-
+    updateLoadingScreen(85, 'Loading real 3D vehicles & drivers...');
     this.jeep = new JeepVehicle(this.scene, this.physicsWorld, this.terrain, {
       onCollision: (intensity) => {
         this.soundManager.playCollision(intensity);
@@ -278,9 +277,7 @@ class OffroadGame {
           this.missionManager.applyImpactPenalty(intensity);
         }
       },
-      onWaterSplash: (intensity) => {
-        this.soundManager.playSplash(intensity);
-      },
+      onWaterSplash: (intensity) => this.soundManager.playSplash(intensity),
       onDistance: (deltaMeters) => {
         if (this.gameMode === 'playing') {
           this.garageManager.recordDistance(deltaMeters);
@@ -306,9 +303,11 @@ class OffroadGame {
 
     this.jeep.applyGarageConfig(initialConfig);
     this.jeep.setSteeringSensitivity(initialConfig.settings.steeringSensitivity ?? 1.0);
+    this.missionManager.attachVehicle(this.jeep);
 
     this.cameraManager = new CameraManager(this.camera, this.canvas, this.terrain);
     this.cameraManager.setSensitivity(initialConfig.settings.cameraSensitivity ?? 1.0);
+    this.jeep.reset(true);
     this.cameraManager.snapToVehicle(this.jeep);
     this.cameraManager.setShowroomMode('menu');
 
@@ -316,7 +315,7 @@ class OffroadGame {
     this.weatherManager.setWeatherMode(initialConfig.settings.weather || 'clear');
 
     this.postProcessing = new PostProcessingPipeline(this.renderer, this.scene, this.camera);
-    this.applyGraphicsPreset(initialConfig.settings.graphics || 'high');
+    this.applyGraphicsPreset(initialConfig.settings.graphics || (this.isMobile ? 'low' : 'medium'));
 
     const handleCameraCycle = () => {
       this.cameraManager.cycleMode();
@@ -337,6 +336,9 @@ class OffroadGame {
       this.soundManager.toggleMute();
       this.hud.syncAudioUI();
     };
+    const handleInteract = () => {
+      this.missionManager.tryInteract(this.jeep);
+    };
     const handleTogglePause = () => {
       if (this.gameMode === 'playing') {
         this.setGameMode('paused');
@@ -348,17 +350,35 @@ class OffroadGame {
       }
     };
 
-    const launchMission = (def) => {
+    const launchLevel1 = (showBriefing = true) => {
       this.soundManager.unlock();
-      if (def) {
-        this.jeep.resetTo(def.startPos.x, def.startPos.z, def.startPos.yaw, def.startFuelPct);
-        this.weatherManager.setTimeMode(def.timeMode);
-        this.weatherManager.setWeatherMode(def.weatherMode);
+      this.playerManager.markCampaignStarted();
+      const def = this.missionManager.startCareerLevel(1);
+      this.jeep.resetTo(def.startPos.x, def.startPos.z, def.startPos.yaw, def.startFuelPct);
+      this.weatherManager.setTimeMode(def.timeMode);
+      this.weatherManager.setWeatherMode(def.weatherMode);
+      this.cameraManager.snapToVehicle(this.jeep);
+      if (showBriefing) {
+        this.setGameMode('paused');
+        this.hud.openBriefingModal(def, () => {
+          this.soundManager.playChime('mission_start');
+          this.setGameMode('playing');
+          this.hud.showToast('Stage 1: Meet Rohan & load cargo at Village Garage!');
+        });
       } else {
-        this.jeep.resetRun();
+        this.soundManager.playChime('mission_start');
+        this.setGameMode('playing');
+        this.hud.showToast('Stage 1: Load cargo inside Village Garage!');
       }
+    };
+
+    const launchFreeDrive = () => {
+      this.soundManager.unlock();
+      this.missionManager.startFreeDrive();
+      this.jeep.resetRun();
       this.setGameMode('playing');
       this.cameraManager.snapToVehicle(this.jeep);
+      this.hud.showToast('Free Drive — Explore all 15 connected locations!');
     };
 
     this.inputManager = new InputManager({
@@ -368,6 +388,7 @@ class OffroadGame {
       onTogglePause: handleTogglePause,
       onToggleMute: handleToggleMute,
       onHornChange: (pressed) => this.soundManager.setHorn(pressed),
+      onInteract: handleInteract,
     });
 
     this.hud = new HudManager(
@@ -383,21 +404,10 @@ class OffroadGame {
       this.environmentManager,
       this.weatherManager,
       {
-        onSelectFreeDrive: () => {
-          this.missionManager.startFreeDrive();
-          launchMission(null);
-          this.hud.showToast('Free Drive — Explore freely!');
-        },
-        onSelectCareer: (level) => {
-          const def = this.missionManager.startCareerLevel(level);
-          launchMission(def);
-          this.hud.showToast(`Level ${def.level}: ${def.title}`);
-        },
-        onSelectTimeTrial: () => {
-          const def = this.missionManager.startTimeTrial();
-          launchMission(def);
-          this.hud.showToast('Checkpoint Challenge — Go!');
-        },
+        onSelectFreeDrive: launchFreeDrive,
+        onSelectCareer: () => launchLevel1(true),
+        onContinueCampaign: () => launchLevel1(false),
+        onInteract: handleInteract,
         onOpenGarage: () => {
           this.soundManager.unlock();
           this.missionManager.startFreeDrive();
@@ -415,9 +425,7 @@ class OffroadGame {
         onToggleMute: handleToggleMute,
         onTogglePause: handleTogglePause,
         onPauseClosed: () => {
-          if (this.gameMode === 'paused') {
-            this.setGameMode('playing');
-          }
+          if (this.gameMode === 'paused') this.setGameMode('playing');
         },
         onTimeChange: (mode) => {
           this.garageManager.updateSetting('timeMode', mode);
@@ -431,15 +439,9 @@ class OffroadGame {
           this.garageManager.updateSetting('graphics', preset);
           this.applyGraphicsPreset(preset);
         },
-        onLanguageChange: (lang) => {
-          this.i18n.setLanguage(lang);
-        },
-        onCameraSensChange: (val) => {
-          this.cameraManager.setSensitivity(val);
-        },
-        onSteerSensChange: (val) => {
-          this.jeep.setSteeringSensitivity(val);
-        },
+        onLanguageChange: (lang) => this.i18n.setLanguage(lang),
+        onCameraSensChange: (val) => this.cameraManager.setSensitivity(val),
+        onSteerSensChange: (val) => this.jeep.setSteeringSensitivity(val),
         onCloudSync: () =>
           this.firebaseManager.syncCloudSave(this.garageManager.save, this.playerManager.profile),
         onRefuel: () => this.jeep.refuel(),
@@ -448,8 +450,8 @@ class OffroadGame {
         onClearCustomGlb: () => this.jeep.clearCustomGlb(),
         getCustomGlbName: () => this.jeep.customGlbName,
         onRestartRun: () => {
-          const def = this.missionManager.retryCurrentMission();
-          launchMission(def);
+          if (this.missionManager.gameMode === 'career') launchLevel1(false);
+          else launchFreeDrive();
         },
       }
     );
@@ -459,28 +461,24 @@ class OffroadGame {
     window.addEventListener('pointerdown', unlockOnce, { once: true });
     window.addEventListener('keydown', unlockOnce, { once: true });
 
-    // Silently request Fullscreen + native Landscape lock on first tap/click anywhere (no popup/modal)
     this._autoLandscapeDone = false;
     this._onFirstGestureLandscape = () => {
       if (this._autoLandscapeDone) return;
       this._autoLandscapeDone = true;
-      const enterLandscape = async () => {
+      (async () => {
         try {
           if (!document.fullscreenElement && typeof document.documentElement.requestFullscreen === 'function') {
             await document.documentElement.requestFullscreen();
           }
-        } catch {
-          // Silently continue with CSS 90deg fallback if fullscreen is unavailable
-        }
+        } catch {}
         await attemptNativeLandscapeLock();
         this._handleResize();
-      };
-      enterLandscape();
+      })();
     };
     window.addEventListener('pointerdown', this._onFirstGestureLandscape, { capture: true, once: true });
 
     this.clock = new THREE.Clock();
-    this._sunOffset = new THREE.Vector3(38, 44, 52);
+    this._sunOffset = new THREE.Vector3(44, 52, 58);
     this._vehiclePos = new THREE.Vector3();
     this._vehicleQuat = new THREE.Quaternion();
     this._lastDark = false;
@@ -490,15 +488,12 @@ class OffroadGame {
     window.addEventListener('orientationchange', this._onResize);
     document.addEventListener('fullscreenchange', this._onResize);
 
-    // Initialize Firebase asynchronously without blocking first paint or offline startup
     this.firebaseManager.init().then(() => {
       if (this.hud) this.hud.syncCloudUI();
     });
 
     this._rafId = requestAnimationFrame(() => this._tick());
-
-    // Smoothly complete and fade out Loading Screen once first frame is queued
-    updateLoadingScreen(100, this.i18n.t('loadingReady'));
+    updateLoadingScreen(100, 'Ready for The Great Mountain Journey!');
     setTimeout(() => dismissLoadingScreen(), 280);
 
     window.__OFFROAD_GAME__ = this;
@@ -515,7 +510,9 @@ class OffroadGame {
     this.activeGraphics = preset;
     this.isMobile = isMobileDevice();
     const pr = this.isMobile ? 1.0 : Math.min(window.devicePixelRatio || 1, p.pixelRatioMax);
-    const targetShadowSize = this.isMobile ? 512 : Math.min(1024, p.shadowSize);
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy?.() || 4;
+    const targetShadowSize = this.isMobile ? Math.min(1024, p.shadowSize) : p.shadowSize;
+
     this.renderer.setPixelRatio(pr);
     this.renderer.shadowMap.enabled = p.shadows;
     this.sunLight.castShadow = p.shadows;
@@ -528,6 +525,13 @@ class OffroadGame {
     }
     this.camera.far = p.far;
     this.camera.updateProjectionMatrix();
+
+    if (this.terrain?.setTextureAnisotropy) {
+      this.terrain.setTextureAnisotropy(Math.min(maxAniso, p.anisotropy));
+    }
+    if (this.environmentManager?.setTextureAnisotropy) {
+      this.environmentManager.setTextureAnisotropy(Math.min(maxAniso, p.anisotropy));
+    }
     this.environmentManager.setGraphicsPreset(preset, this.isMobile);
     this.weatherManager.setGraphicsPreset(preset);
     if (this.postProcessing) {
@@ -561,18 +565,18 @@ class OffroadGame {
   }
 
   _setupLights() {
-    const hemi = new THREE.HemisphereLight('#b9d9f5', '#6e5e44', 0.92);
+    const hemi = new THREE.HemisphereLight('#bfe0f7', '#6a704a', 0.95);
     this.scene.add(hemi);
     this.hemiLight = hemi;
 
-    const sun = new THREE.DirectionalLight('#fff2d4', 2.25);
-    sun.position.set(38, 44, 52);
+    const sun = new THREE.DirectionalLight('#fff3d4', 2.35);
+    sun.position.set(44, 52, 58);
     sun.castShadow = !this.isMobile;
     const initShadow = this.isMobile ? 512 : 1024;
     sun.shadow.mapSize.set(initShadow, initShadow);
     sun.shadow.camera.near = 5;
-    sun.shadow.camera.far = 175;
-    const d = 48;
+    sun.shadow.camera.far = 190;
+    const d = 56;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -584,7 +588,7 @@ class OffroadGame {
     this.sunLight = sun;
 
     const rim = new THREE.DirectionalLight('#9dc2e6', 0.48);
-    rim.position.set(-40, 24, -35);
+    rim.position.set(-40, 26, -35);
     this.scene.add(rim);
     this.rimLight = rim;
   }
@@ -610,7 +614,6 @@ class OffroadGame {
     const dt = Math.min(rawDt, 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    // Live FPS Counter (updated every ~350ms for crisp readable readout)
     this._fpsFrames++;
     this._fpsAccum += rawDt;
     if (this._fpsAccum >= 0.35) {
@@ -618,9 +621,9 @@ class OffroadGame {
       this._fpsFrames = 0;
       this._fpsAccum = 0;
     }
+
     const isPlaying = this.gameMode === 'playing';
     const isPaused = this.gameMode === 'paused';
-
     const input = this.inputManager.update();
 
     if (!isPaused) {
@@ -636,6 +639,7 @@ class OffroadGame {
         this.jeep.distanceM = savedDist;
         this.jeep.fuelPct = Math.round((savedFuel / this.jeep.stats.fuelCapacity) * 100);
         this.physicsWorld.step(dt);
+        this.missionManager.update(this.jeep, dt, elapsed);
       }
     }
 
@@ -652,7 +656,6 @@ class OffroadGame {
       this.jeep.setNightLighting(this.weatherManager.isDark);
     }
 
-    // Cool moon directional rim boost at night
     if (this.rimLight) {
       this.rimLight.color.set(this.weatherManager.isDark ? '#8bb6f2' : '#9dc2e6');
       this.rimLight.intensity = this.weatherManager.isDark ? 0.95 : 0.48;
@@ -663,6 +666,7 @@ class OffroadGame {
       throttle: input.throttle,
       isSkidding: this.jeep.isSkidding,
       rainIntensity: this.weatherManager.rainIntensity,
+      isDark: this.weatherManager.isDark,
     });
 
     this.hud.update(this.jeep);
@@ -670,13 +674,10 @@ class OffroadGame {
       speedKmh: isPlaying ? this.jeep.speedKmh : 0,
       isDark: this.weatherManager.isDark,
       rainIntensity: this.weatherManager.rainIntensity,
-      isCockpit: this.cameraManager.mode === 'cockpit',
+      isCockpit: this.cameraManager.mode === 'COCKPIT',
     });
   }
 
-  /**
-   * Releases GPU geometries/materials and cancels listeners for low-RAM cleanup.
-   */
   dispose() {
     if (this._rafId) cancelAnimationFrame(this._rafId);
     if (this._onResize) {
@@ -684,6 +685,7 @@ class OffroadGame {
       window.removeEventListener('orientationchange', this._onResize);
       document.removeEventListener('fullscreenchange', this._onResize);
     }
+    if (this.soundManager) this.soundManager.dispose();
     if (this.postProcessing) this.postProcessing.dispose();
     if (this.jeep && typeof this.jeep.dispose === 'function') this.jeep.dispose();
     if (this.renderer) this.renderer.dispose();

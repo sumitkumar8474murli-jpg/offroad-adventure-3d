@@ -1,21 +1,16 @@
-const PROFILE_STORAGE_KEY = 'offroad_adventure_3d_profile_v1';
+const PROFILE_STORAGE_KEY = 'offroad_adventure_3d_profile_v2';
 
 export const ACHIEVEMENT_DEFS = [
   { id: 'first_drive', name: 'First Tracks', desc: 'Drive 100 meters off-road', icon: '🛞', xp: 40 },
   { id: 'explorer', name: 'Trail Explorer', desc: 'Drive 1.0 km total distance', icon: '🧭', xp: 100 },
-  { id: 'first_mission', name: 'First Journey', desc: 'Complete Career Level 1', icon: '🏔', xp: 120 },
-  { id: 'snow_master', name: 'Snow Peak Pro', desc: 'Complete Career Level 2', icon: '❄', xp: 160 },
-  { id: 'jungle_survivor', name: 'Jungle Survivor', desc: 'Complete Career Level 3', icon: '🌴', xp: 200 },
-  { id: 'safe_driver', name: 'VIP Chauffeur', desc: 'Finish a level with ≥ 80% Passenger Safety', icon: '🛡', xp: 120 },
-  { id: 'time_racer', name: 'Speed Demon', desc: 'Finish a Time / Checkpoint Challenge', icon: '⏱', xp: 140 },
-  { id: 'big_air', name: 'Sky High', desc: 'Land a Big Air jump', icon: '🚀', xp: 80 },
+  { id: 'cargo_loaded', name: 'Cargo Ready', desc: 'Load delivery crates at Village Garage', icon: '📦', xp: 50 },
+  { id: 'mountain_journey', name: 'Mountain Courier', desc: 'Complete Level 1: The Great Mountain Journey', icon: '🏔', xp: 150 },
+  { id: 'perfect_cargo', name: 'Zero Scratch', desc: 'Deliver cargo with ≥ 95% integrity', icon: '🛡', xp: 120 },
+  { id: 'big_air', name: 'Sky High', desc: 'Catch air on the trail', icon: '🚀', xp: 80 },
 ];
 
-/**
- * XP required to advance from the given level to the next level.
- */
 export function getXpForNextLevel(level) {
-  return 180 + (level - 1) * 110;
+  return 200 + (level - 1) * 140;
 }
 
 function createDefaultProfile() {
@@ -25,18 +20,17 @@ function createDefaultProfile() {
     level: 1,
     totalDistanceM: 0,
     missionsCompleted: 0,
-    timeChallengesCompleted: 0,
-    bestTimeChallengeSec: null,
-    unlockedCareerLevel: 1, // 1..3
+    unlockedCareerLevel: 1, // Level 1 unlocked, Level 2 locked until Level 1 completion!
     completedLevels: [],
-    bestSafetyByLevel: {},
+    bestCargoByLevel: {},
+    hasPlayedCampaign: false,
     achievements: [],
   };
 }
 
 /**
- * Manages persistent player profile, editable name, XP/Level progression,
- * unlocked Career levels, aggregate driving stats, and unlockable Achievements.
+ * Manages persistent player profile, XP/Level progression, unlocked Campaign levels
+ * (Level 1 unlocked -> Level 2 unlocked on completion), stats & Achievements in localStorage.
  */
 export class PlayerManager {
   constructor({ onAchievement, onLevelUp } = {}) {
@@ -55,13 +49,17 @@ export class PlayerManager {
       return {
         ...def,
         ...parsed,
-        name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name.trim().slice(0, 24) : def.name,
-        unlockedCareerLevel: Math.max(1, Math.min(3, Number(parsed.unlockedCareerLevel) || 1)),
+        name:
+          typeof parsed.name === 'string' && parsed.name.trim()
+            ? parsed.name.trim().slice(0, 24)
+            : def.name,
+        unlockedCareerLevel: Math.max(1, Math.min(2, Number(parsed.unlockedCareerLevel) || 1)),
         completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
         achievements: Array.isArray(parsed.achievements) ? parsed.achievements : [],
-        bestSafetyByLevel: parsed.bestSafetyByLevel && typeof parsed.bestSafetyByLevel === 'object'
-          ? parsed.bestSafetyByLevel
-          : {},
+        bestCargoByLevel:
+          parsed.bestCargoByLevel && typeof parsed.bestCargoByLevel === 'object'
+            ? parsed.bestCargoByLevel
+            : {},
       };
     } catch {
       return createDefaultProfile();
@@ -72,7 +70,7 @@ export class PlayerManager {
     try {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(this.profile));
     } catch {
-      // Ignore storage quota errors
+      // ignore storage errors
     }
   }
 
@@ -81,6 +79,11 @@ export class PlayerManager {
     this.profile.name = clean || 'Trail Driver';
     this._persist();
     return this.profile.name;
+  }
+
+  markCampaignStarted() {
+    this.profile.hasPlayedCampaign = true;
+    this._persist();
   }
 
   addXp(amount) {
@@ -93,9 +96,7 @@ export class PlayerManager {
       leveledUp = true;
     }
     this._persist();
-    if (leveledUp && this.onLevelUp) {
-      this.onLevelUp(this.profile.level);
-    }
+    if (leveledUp && this.onLevelUp) this.onLevelUp(this.profile.level);
     return { leveledUp, level: this.profile.level };
   }
 
@@ -106,9 +107,7 @@ export class PlayerManager {
     this.profile.achievements.push(id);
     this._persist();
     this.addXp(def.xp);
-    if (this.onAchievement) {
-      this.onAchievement(def);
-    }
+    if (this.onAchievement) this.onAchievement(def);
     return true;
   }
 
@@ -128,40 +127,25 @@ export class PlayerManager {
     this.unlockAchievement('big_air');
   }
 
-  recordMissionComplete({ mode, levelNumber, safetyScore, elapsedSec, xpReward }) {
+  recordCargoLoaded() {
+    this.unlockAchievement('cargo_loaded');
+  }
+
+  recordMissionComplete({ levelNumber = 1, cargoIntegrity = 100, xpReward = 500 }) {
     this.addXp(xpReward);
-
-    if (mode === 'career' && levelNumber) {
-      this.profile.missionsCompleted += 1;
-      if (!this.profile.completedLevels.includes(levelNumber)) {
-        this.profile.completedLevels.push(levelNumber);
-      }
-      if (levelNumber < 3 && this.profile.unlockedCareerLevel < levelNumber + 1) {
-        this.profile.unlockedCareerLevel = levelNumber + 1;
-      }
-      if (typeof safetyScore === 'number') {
-        const prev = this.profile.bestSafetyByLevel[levelNumber] ?? -1;
-        if (safetyScore > prev) {
-          this.profile.bestSafetyByLevel[levelNumber] = Math.round(safetyScore);
-        }
-        if (safetyScore >= 80) {
-          this.unlockAchievement('safe_driver');
-        }
-      }
-      if (levelNumber === 1) this.unlockAchievement('first_mission');
-      if (levelNumber === 2) this.unlockAchievement('snow_master');
-      if (levelNumber === 3) this.unlockAchievement('jungle_survivor');
-    } else if (mode === 'time_trial') {
-      this.profile.timeChallengesCompleted += 1;
-      if (
-        typeof elapsedSec === 'number' &&
-        (this.profile.bestTimeChallengeSec === null || elapsedSec < this.profile.bestTimeChallengeSec)
-      ) {
-        this.profile.bestTimeChallengeSec = Math.round(elapsedSec * 10) / 10;
-      }
-      this.unlockAchievement('time_racer');
+    this.profile.missionsCompleted += 1;
+    if (!this.profile.completedLevels.includes(levelNumber)) {
+      this.profile.completedLevels.push(levelNumber);
     }
-
+    if (levelNumber === 1 && this.profile.unlockedCareerLevel < 2) {
+      this.profile.unlockedCareerLevel = 2; // Unlock Level 2!
+    }
+    const prev = this.profile.bestCargoByLevel[levelNumber] ?? -1;
+    if (cargoIntegrity > prev) {
+      this.profile.bestCargoByLevel[levelNumber] = Math.round(cargoIntegrity);
+    }
+    if (levelNumber === 1) this.unlockAchievement('mountain_journey');
+    if (cargoIntegrity >= 95) this.unlockAchievement('perfect_cargo');
     this._persist();
   }
 

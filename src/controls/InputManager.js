@@ -3,13 +3,14 @@
  * Produces normalized driving state every frame: { throttle, brake, steer, handbrake, horn }.
  */
 export class InputManager {
-  constructor({ onCameraCycle, onReset, onToggleHeadlights, onTogglePause, onToggleMute, onHornChange } = {}) {
+  constructor({ onCameraCycle, onReset, onToggleHeadlights, onTogglePause, onToggleMute, onHornChange, onInteract } = {}) {
     this.onCameraCycle = onCameraCycle;
     this.onReset = onReset;
     this.onToggleHeadlights = onToggleHeadlights;
     this.onTogglePause = onTogglePause;
     this.onToggleMute = onToggleMute;
     this.onHornChange = onHornChange;
+    this.onInteract = onInteract;
 
     // When false (menus / paused / garage), driving inputs zero out cleanly.
     this.drivingEnabled = false;
@@ -101,8 +102,10 @@ export class InputManager {
           this.onCameraCycle();
         } else if (code === 'KeyR' && this.onReset) {
           this.onReset(e.shiftKey);
-        } else if (code === 'KeyH' && this.onToggleHeadlights) {
+        } else if (code === 'KeyL' && this.onToggleHeadlights) {
           this.onToggleHeadlights();
+        } else if ((code === 'KeyE' || code === 'KeyF') && this.onInteract) {
+          this.onInteract();
         }
       }
     }
@@ -174,7 +177,7 @@ export class InputManager {
     const keyLeft = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
     const keyRight = this.keys.has('KeyD') || this.keys.has('ArrowRight');
     const keyHandbrake = this.keys.has('Space');
-    const keyHorn = this.keys.has('KeyF');
+    const keyHorn = this.keys.has('KeyH');
 
     const touchGas = this.touchPointers.gas.size > 0;
     const touchBrake = this.touchPointers.brake.size > 0;

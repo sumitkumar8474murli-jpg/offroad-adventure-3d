@@ -92,10 +92,11 @@ export class JeepVehicle {
     this._mudCoinTimer = 0;
     this._isNightLighting = false;
 
+    this._spawnYaw = Math.atan2(14, 4.5);
     this._spawnPos = new THREE.Vector3(
-      0,
-      this.terrain.getHeightAt(0, 0) + Math.abs(this._mountBaseY) + 0.14,
-      0
+      -168.5,
+      this.terrain.getHeightAt(-168.5, -156.0) + Math.abs(this._mountBaseY) + 0.14,
+      -156.0
     );
     this._tempVec = new THREE.Vector3();
     this._tempVec2 = new THREE.Vector3();
@@ -346,7 +347,7 @@ export class JeepVehicle {
       const stiff = 42 + (this.stats?.suspensionStiffnessBonus || 0);
       const staticSag = Math.min(phys.suspensionRestLength * 0.4, 9.82 / (4 * stiff));
       this._mountBaseY = -0.14 - (phys.suspensionRestLength - staticSag) - phys.wheelRadius;
-      this._spawnPos.y = this.terrain.getHeightAt(0, 0) + Math.abs(this._mountBaseY) + 0.14;
+      this._spawnPos.y = this.terrain.getHeightAt(this._spawnPos.x, this._spawnPos.z) + Math.abs(this._mountBaseY) + 0.14;
       this._syncActiveModelVisibility();
     }
 
@@ -374,7 +375,7 @@ export class JeepVehicle {
       const phys = this.vehicleBasePhysics;
       const staticSag = Math.min(phys.suspensionRestLength * 0.4, 9.82 / (4 * stiff));
       this._mountBaseY = -0.14 - (phys.suspensionRestLength - staticSag) - phys.wheelRadius;
-      this._spawnPos.y = this.terrain.getHeightAt(0, 0) + Math.abs(this._mountBaseY) + 0.14;
+      this._spawnPos.y = this.terrain.getHeightAt(this._spawnPos.x, this._spawnPos.z) + Math.abs(this._mountBaseY) + 0.14;
       this._syncActiveModelVisibility();
     }
   }
@@ -767,9 +768,10 @@ export class JeepVehicle {
     this.chassisBody.velocity.set(0, 0, 0);
     this.chassisBody.angularVelocity.set(0, 0, 0);
 
-    // Preserve facing yaw when flipping upright in place
+    // Preserve facing yaw when flipping upright in place; face Village Garage exit on full spawn reset
     if (toSpawn) {
-      this.chassisBody.quaternion.set(0, 0, 0, 1);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this._spawnYaw || 0, 0));
+      this.chassisBody.quaternion.set(q.x, q.y, q.z, q.w);
     } else {
       const e = new THREE.Euler().setFromQuaternion(
         new THREE.Quaternion(
@@ -1183,20 +1185,20 @@ export class JeepVehicle {
         const wDepth = this.terrain.getWaterDepth(hp.x, hp.z, hp.y);
         const mudVal = this.terrain.getMudFactor(hp.x, hp.z);
         const sandVal = this.terrain.getSandFactor ? this.terrain.getSandFactor(hp.x, hp.z) : 0;
-        const isSnowZone = hp.x > 18 && hp.z > 18;
+        const isSnowZone = false;
         const yaw = Math.atan2(this._tempForward.x, this._tempForward.z);
 
-        // Stamp persistent pooled tire tracks on mud, sand, snow, or trail while moving
+        // Stamp persistent pooled tire tracks on mud, sand, or trail while moving
         if (wDepth <= 0.1 && (mudVal > 0.12 || sandVal > 0.2 || isSnowZone || this.isSkidding || totalSpeedMs > 2.2)) {
           const markKind =
-            mudVal > 0.12 ? 'mud' : sandVal > 0.2 ? 'sand' : isSnowZone ? 'snow' : 'trail';
+            mudVal > 0.12 ? 'mud' : sandVal > 0.2 ? 'sand' : 'trail';
           this._stampTireMark(isBike ? 0 : i, hp, hn, markKind, yaw);
           const lastIdx = (this._tireMarkIdx - 1 + this.maxTireMarks) % this.maxTireMarks;
           this.tireMarks[lastIdx].scale.set(isBike ? 0.42 : 1, 1, 1);
         }
 
         if ((isBike || i >= 2 || mudVal > 0.2 || wDepth > 0.12 || this.isSkidding) && Math.random() < emitChance * dt * (this.isSkidding ? 64 : 48) * this.particleDensity) {
-          const onAsphalt = Math.abs(hp.x) < 5.2 && hp.z > -36 && hp.z < 46;
+          const onAsphalt = this.zone === 'VILLAGE' || this.zone === 'RESORT';
           const type =
             wDepth > 0.12
               ? 'water'

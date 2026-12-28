@@ -1,7 +1,7 @@
 const DICT = {
   en: {
-    eyebrow: 'OPEN WORLD 4×4',
-    drive: 'DRIVE',
+    eyebrow: 'LEVEL 1 · CAMPAIGN',
+    drive: 'SELECT LEVEL / PLAY',
     garage: 'GARAGE',
     profile: 'PROFILE',
     settings: 'SETTINGS',

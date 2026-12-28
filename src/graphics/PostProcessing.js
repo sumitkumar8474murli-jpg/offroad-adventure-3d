@@ -93,8 +93,10 @@ export class PostProcessingPipeline {
 
   setGraphicsPreset(preset, isMobile = false) {
     this.preset = preset;
-    // On mobile, keep EffectComposer/bloom/motion-blur completely OFF unless user explicitly selects Ultra
-    const allowPost = isMobile ? preset === 'ultra' : preset === 'high' || preset === 'ultra';
+    // On mobile, keep EffectComposer/bloom/motion-blur completely OFF unless user explicitly selects Ultra / Ultra-High
+    const allowPost = isMobile
+      ? preset === 'ultra' || preset === 'ultra_high'
+      : preset === 'high' || preset === 'ultra' || preset === 'ultra_high';
     if (!allowPost) {
       this.enabled = false;
       this.bloomEnabled = false;
@@ -109,6 +111,14 @@ export class PostProcessingPipeline {
       this.bloomPass.radius = 0.45;
       this.motionBlurPass.enabled = true;
       this.motionBlurPass.uniforms.uSamples.value = 6.0;
+    } else if (preset === 'ultra_high') {
+      this.enabled = true;
+      this.bloomEnabled = true;
+      this.blurEnabled = !isMobile;
+      this.bloomPass.enabled = true;
+      this.bloomPass.radius = isMobile ? 0.42 : 0.62;
+      this.motionBlurPass.enabled = !isMobile;
+      this.motionBlurPass.uniforms.uSamples.value = isMobile ? 6.0 : 12.0;
     } else {
       // ultra
       this.enabled = true;

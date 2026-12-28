@@ -267,16 +267,19 @@ export class WeatherManager {
   setGraphicsPreset(preset) {
     if (preset === 'low') {
       this._currentParticleCap = 0.25;
-      this.drawFogBase = 0.0058;
+      this.drawFogBase = 0.0046;
     } else if (preset === 'medium') {
       this._currentParticleCap = 0.55;
-      this.drawFogBase = 0.0044;
+      this.drawFogBase = 0.0034;
     } else if (preset === 'high') {
       this._currentParticleCap = 0.85;
-      this.drawFogBase = 0.0036;
+      this.drawFogBase = 0.0026;
+    } else if (preset === 'ultra_high') {
+      this._currentParticleCap = 1.0;
+      this.drawFogBase = 0.0016;
     } else {
       this._currentParticleCap = 1.0;
-      this.drawFogBase = 0.0029;
+      this.drawFogBase = 0.0021;
     }
     this._applyLighting(1.0);
   }
