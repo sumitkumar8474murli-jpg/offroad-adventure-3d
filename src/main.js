@@ -17,6 +17,7 @@ import { FirebaseManager } from './online/FirebaseManager.js';
 import { I18nManager } from './i18n/I18nManager.js';
 import { HudManager } from './ui/HudManager.js';
 import { PostProcessingPipeline } from './graphics/PostProcessing.js';
+import { PracticalLightsManager, VolumetricEffectsManager } from './graphics/VolumetricEffects.js';
 import './styles.css';
 
 // 5 Graphics Presets: LOW | MEDIUM | HIGH | ULTRA | ULTRA-HIGH (up to 4K-style PC fidelity)
@@ -229,6 +230,9 @@ class OffroadGame {
     this.physicsWorld = new PhysicsWorld();
     this.terrain = new Terrain(this.scene, this.physicsWorld);
     this.environmentManager = new EnvironmentManager(this.scene, this.physicsWorld, this.terrain);
+    this.practicalLights = new PracticalLightsManager(this.scene, 4);
+    this.practicalLights.setSources(this.environmentManager.practicalLightSources || []);
+    this.volumetricEffects = new VolumetricEffectsManager(this.scene);
 
     updateLoadingScreen(60, 'Setting up sunny morning sky & weather...');
     this.weatherManager = new WeatherManager(this.scene, this.sunLight, this.hemiLight, this.skyDome, this.renderer);
@@ -428,6 +432,7 @@ class OffroadGame {
       this.hud.environmentManager = this.environmentManager;
       this.hud.missionManager = this.missionManager;
       this.missionManager.attachVehicle(this.jeep);
+      this.practicalLights?.setSources(this.environmentManager.practicalLightSources || []);
       this.applyGraphicsPreset(this.activeGraphics);
     };
 
@@ -675,6 +680,8 @@ class OffroadGame {
     }
     this.environmentManager.setGraphicsPreset(preset, this.isMobile);
     this.weatherManager.setGraphicsPreset(preset);
+    this.practicalLights?.setGraphicsPreset(preset, this.isMobile);
+    this.volumetricEffects?.setGraphicsPreset(preset, this.isMobile);
     if (this.postProcessing) {
       const vp = getLogicalViewport();
       this.postProcessing.setGraphicsPreset(preset, this.isMobile);
@@ -794,13 +801,27 @@ class OffroadGame {
     if (this.weatherManager.stars) this.weatherManager.stars.position.copy(this.camera.position);
     this.weatherManager.update(this.camera.position, dt, elapsed, this._vehiclePos, this.terrain);
     this.terrain.setWetness?.(this.weatherManager.rainIntensity);
+    const skySunDir = this.skyDome?.material?.uniforms?.sunDir?.value || null;
+    const skySunColor = this.skyDome?.material?.uniforms?.sunColor?.value || null;
+    const isDesert = this.activeLevelNum === 2;
     this.environmentManager.update(
       dt,
       elapsed,
       this.weatherManager.isDark,
       this.weatherManager.rainIntensity,
-      this._vehiclePos
+      this._vehiclePos,
+      {
+        sunDir: skySunDir,
+        sunColor: skySunColor,
+        fogColor: this.scene.fog?.color,
+        fogDensity: this.scene.fog?.density,
+      }
     );
+    this.practicalLights?.update(this._vehiclePos, dt, elapsed, {
+      isDark: this.weatherManager.isDark,
+      dustIntensity: this.weatherManager.dustIntensity || 0,
+    });
+    this.volumetricEffects?.update(dt, elapsed, this.jeep, this.weatherManager, this.camera.position, isDesert);
 
     if (this.weatherManager.isDark !== this._lastDark) {
       this._lastDark = this.weatherManager.isDark;
@@ -826,6 +847,10 @@ class OffroadGame {
       speedKmh: isPlaying ? this.jeep.speedKmh : 0,
       isDark: this.weatherManager.isDark,
       rainIntensity: this.weatherManager.rainIntensity,
+      dustIntensity: this.weatherManager.dustIntensity || 0,
+      isDesert,
+      timeOfDay: this.weatherManager.timeOfDay,
+      sunDir: skySunDir,
       isCockpit: this.cameraManager.mode === 'COCKPIT',
     });
   }
@@ -839,6 +864,8 @@ class OffroadGame {
     }
     if (this.soundManager) this.soundManager.dispose();
     if (this.postProcessing) this.postProcessing.dispose();
+    if (this.practicalLights) this.practicalLights.dispose();
+    if (this.volumetricEffects) this.volumetricEffects.dispose();
     if (this.jeep && typeof this.jeep.dispose === 'function') this.jeep.dispose();
     if (this.renderer) this.renderer.dispose();
   }

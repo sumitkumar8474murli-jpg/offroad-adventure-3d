@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { createWaterShaderMaterial } from '../graphics/WaterShader.js';
 import {
   WATER_LEVEL,
   UPPER_WATER_LEVEL,
@@ -136,6 +137,7 @@ export class EnvironmentManager {
     this.mistParticles = [];
     this.riverReflector = null;
     this.riverWaterMat = null;
+    this.practicalLightSources = [];
     this.streamRadiusCells = 1; // 1 => 3x3 (600m box) on mobile/low; 2 => 5x5 on PC ultra
     this._activePreset = 'medium';
     this._lastCellX = null;
@@ -155,6 +157,7 @@ export class EnvironmentManager {
     this.woodTex = createWoodTexture();
     this.woodPbr = createWoodPbrSet();
     this.rockPbr = createRockPbrSet();
+    if (this.rockPbr.aoMap) this.rockPbr.aoMap.channel = 0;
     this.barkPbr = createBarkPbrSet();
     this.foliageBump = createFoliageBumpMap();
     this.softSprite = createSoftParticleTexture();
@@ -166,9 +169,39 @@ export class EnvironmentManager {
 
     this._initSharedAssets();
     this._buildMajorLandmarks();
+    this._registerPracticalLights();
     this._buildWaterBodiesAndWaterfalls();
     this._planStreamedPropsAlong10KmRoad();
     this.streamAround(START_SPAWN.x, START_SPAWN.z);
+  }
+
+  _registerPracticalLights() {
+    const push = (pt, dy, color, intensity, distance, blink = false) => {
+      if (!pt) return;
+      const y = (this.terrain?.getHeightAt?.(pt.x, pt.z) ?? 0) + dy;
+      this.practicalLightSources.push({ x: pt.x, y, z: pt.z, color, intensity, distance, blink });
+    };
+    push(VILLAGE_GARAGE_POS, 5.2, '#ffb861', 24, 34);
+    push(REST_AREA_POS, 4.6, '#ffaa4a', 20, 30);
+    push(VIEWPOINT_POS, 5.5, '#7dd3fc', 18, 32);
+    push(RESORT_POS, 6.2, '#ffd08a', 26, 38);
+    push(PARKING_POS, 5.4, '#34d399', 20, 30);
+    push({ x: WOODEN_BRIDGE.x - 36, z: WOODEN_BRIDGE.z }, 6.0, '#ffae4c', 18, 28);
+    push({ x: WOODEN_BRIDGE.x + 36, z: WOODEN_BRIDGE.z }, 6.0, '#ffae4c', 18, 28);
+    for (const fs of FUEL_STATIONS) push(fs, 5.2, '#ffd07d', 20, 30);
+    for (let i = 0; i < ROAD_POINTS.length; i += 22) {
+      const p = ROAD_POINTS[i];
+      if (p.zone === 'VILLAGE') {
+        this.practicalLightSources.push({
+          x: p.x + p.nx * 7.5,
+          y: p.y + 6.4,
+          z: p.z + p.nz * 7.5,
+          color: '#ffb454',
+          intensity: 18,
+          distance: 28,
+        });
+      }
+    }
   }
 
   _initSharedAssets() {
@@ -186,7 +219,16 @@ export class EnvironmentManager {
     this.trunkMat = new THREE.MeshStandardMaterial({ color: '#7a5d42', map: this.barkPbr.map, roughness: 0.94 });
     this.pineMat = new THREE.MeshStandardMaterial({ color: '#224c28', bumpMap: this.foliageBump, bumpScale: 0.2, roughness: 0.88 });
     this.leafMat = new THREE.MeshStandardMaterial({ color: '#3a6d2e', bumpMap: this.foliageBump, bumpScale: 0.2, roughness: 0.85 });
-    this.rockMat = new THREE.MeshStandardMaterial({ color: '#797269', map: this.rockPbr.map, bumpMap: this.rockPbr.bumpMap, bumpScale: 0.34, roughness: 0.92 });
+    this.rockMat = new THREE.MeshStandardMaterial({
+      color: '#797269',
+      map: this.rockPbr.map,
+      bumpMap: this.rockPbr.bumpMap,
+      bumpScale: 0.34,
+      roughnessMap: this.rockPbr.roughnessMap || null,
+      aoMap: this.rockPbr.aoMap || null,
+      aoMapIntensity: 0.72,
+      roughness: 0.92,
+    });
     this.railMat = new THREE.MeshStandardMaterial({ color: '#d0d7df', roughness: 0.4, metalness: 0.68 });
     this.postMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.6, metalness: 0.5 });
     this.fenceMat = new THREE.MeshStandardMaterial({ color: '#8a623c', map: this.woodPbr.map, roughness: 0.9 });
@@ -669,29 +711,23 @@ export class EnvironmentManager {
   }
 
   _buildWaterBodiesAndWaterfalls() {
-    this.waterMat = new THREE.MeshPhysicalMaterial({
-      color: '#1b7a94',
-      map: this.waterTex,
-      normalMap: this.waterNormalA,
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.06,
-      metalness: 0.14,
-      clearcoat: 1.0,
-      envMapIntensity: 2.1,
-      transparent: true,
-      opacity: 0.82,
+    this.waterMat = createWaterShaderMaterial({
+      shallowColor: '#36abc0',
+      deepColor: '#125a75',
+      foamColor: '#eaf8fc',
+      flowSpeed: 0.32,
+      waveHeight: 0.05,
+      baseOpacity: 0.78,
     });
-    this.riverWaterMat = this.waterMat.clone();
-    this.waterSheenMat = new THREE.MeshPhysicalMaterial({
-      color: '#5ec2d6',
-      normalMap: this.waterNormalB,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.04,
-      metalness: 0.24,
-      transparent: true,
-      opacity: 0.2,
-      depthWrite: false,
+    this.riverWaterMat = createWaterShaderMaterial({
+      shallowColor: '#2a9ab0',
+      deepColor: '#0c3b52',
+      foamColor: '#e4f5fa',
+      flowSpeed: 0.28,
+      waveHeight: 0.1,
+      baseOpacity: 0.82,
     });
+    this.waterSheenMat = null;
 
     // Real-time planar reflection pass (visible on HIGH / ULTRA / ULTRA-HIGH desktop; off on LOW/MEDIUM/mobile)
     try {
@@ -1408,12 +1444,8 @@ export class EnvironmentManager {
     if (this.riverReflector) {
       this.riverReflector.visible = enableReflections;
     }
-    if (this.riverWaterMat) {
-      this.riverWaterMat.opacity = enableReflections
-        ? preset === 'high'
-          ? 0.58
-          : 0.46
-        : 0.82;
+    if (this.riverWaterMat?.uniforms?.uReflective) {
+      this.riverWaterMat.uniforms.uReflective.value = enableReflections ? 1.0 : 0.0;
     }
   }
 
@@ -1435,7 +1467,7 @@ export class EnvironmentManager {
     }
   }
 
-  update(dt, elapsed, isDark = false, rainIntensity = 0, vehiclePos = null) {
+  update(dt, elapsed, isDark = false, rainIntensity = 0, vehiclePos = null, envLighting = null) {
     if (vehiclePos) {
       this._syncNearColliders(vehiclePos.x, vehiclePos.z);
       this.streamAround(vehiclePos.x, vehiclePos.z);
@@ -1445,6 +1477,19 @@ export class EnvironmentManager {
     this.waterNormalA.offset.y -= dt * 0.14;
     this.waterNormalB.offset.x -= dt * 0.07;
     this.waterfallTex.offset.y += dt * 0.92;
+
+    for (const wm of [this.riverWaterMat, this.waterMat]) {
+      if (wm?.uniforms) {
+        wm.uniforms.uTime.value = elapsed;
+        wm.uniforms.uNightAmt.value = isDark ? 1.0 : 0.0;
+        if (envLighting?.sunDir) wm.uniforms.uSunDir.value.copy(envLighting.sunDir);
+        if (envLighting?.sunColor) wm.uniforms.uSunColor.value.copy(envLighting.sunColor);
+        if (envLighting?.fogColor) wm.uniforms.uFogColor.value.copy(envLighting.fogColor);
+        if (typeof envLighting?.fogDensity === 'number') {
+          wm.uniforms.uFogDensity.value = envLighting.fogDensity;
+        }
+      }
+    }
 
     for (const m of this.mistParticles) {
       const t = (elapsed * m.speed + m.phase) % 2.4;
@@ -1498,7 +1543,9 @@ export class EnvironmentManager {
     for (const pbr of [this.woodPbr, this.rockPbr, this.barkPbr, this.asphaltPbr]) {
       pbr?.map?.dispose?.();
       pbr?.bumpMap?.dispose?.();
+      pbr?.normalMap?.dispose?.();
       pbr?.roughnessMap?.dispose?.();
+      pbr?.aoMap?.dispose?.();
     }
   }
 }

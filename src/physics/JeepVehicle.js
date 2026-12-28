@@ -240,6 +240,30 @@ export class JeepVehicle {
     this.activePaintHex = null;
     this._preloadExternalModels();
 
+    // Soft radial Ground Contact Ambient Occlusion decal beneath chassis (active even when shadow maps are off)
+    const aoCanvas = document.createElement('canvas');
+    aoCanvas.width = 128;
+    aoCanvas.height = 128;
+    const aoCtx = aoCanvas.getContext('2d');
+    const aoGrad = aoCtx.createRadialGradient(64, 64, 14, 64, 64, 60);
+    aoGrad.addColorStop(0, 'rgba(6, 9, 14, 0.62)');
+    aoGrad.addColorStop(0.55, 'rgba(6, 9, 14, 0.34)');
+    aoGrad.addColorStop(1, 'rgba(6, 9, 14, 0)');
+    aoCtx.fillStyle = aoGrad;
+    aoCtx.fillRect(0, 0, 128, 128);
+    this.contactAoTex = new THREE.CanvasTexture(aoCanvas);
+    this.contactAoMat = new THREE.MeshBasicMaterial({
+      map: this.contactAoTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+    });
+    this.contactAoMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 5.4), this.contactAoMat);
+    this.contactAoMesh.rotation.x = -Math.PI / 2;
+    this.scene.add(this.contactAoMesh);
+
     // Dual-layer volumetric headlight SpotLights + Inner Core & Outer Haze Cones
     this.headlights = [];
     this.headlightBeams = [];
@@ -1124,6 +1148,19 @@ export class JeepVehicle {
       this.chassisBody.quaternion.w
     );
 
+    if (this.contactAoMesh) {
+      const px = this.chassisBody.position.x;
+      const pz = this.chassisBody.position.z;
+      const gh = this.terrain?.getHeightAt?.(px, pz) ?? (this.chassisBody.position.y - 0.85);
+      const lift = Math.max(0, this.chassisBody.position.y - gh - 0.5);
+      const yaw = Math.atan2(this._tempForward.x, this._tempForward.z);
+      this.contactAoMesh.position.set(px, Math.min(gh + 0.06, this.chassisBody.position.y - 0.15), pz);
+      this.contactAoMesh.rotation.set(-Math.PI / 2, 0, -yaw);
+      const isBikeAo = this.vehicleModelId === 'expedition';
+      this.contactAoMesh.scale.set(isBikeAo ? 0.58 : 1.0, isBikeAo ? 0.72 : 1.0, 1.0);
+      this.contactAoMat.opacity = Math.max(0.0, 0.72 - lift * 0.22);
+    }
+
     // Dynamic brake & reverse lamps
     this.taillightMat.emissiveIntensity = this.isBraking ? 3.2 : 0.65;
     this.reverseLightMat.emissiveIntensity = this.isReversing ? 2.8 : 0.0;
@@ -1297,6 +1334,12 @@ export class JeepVehicle {
     if (this.mudMat) this.mudMat.dispose();
     if (this.waterMat) this.waterMat.dispose();
     if (this.smokeMat) this.smokeMat.dispose();
+    if (this.contactAoMesh) {
+      this.contactAoMesh.geometry?.dispose?.();
+      this.scene.remove(this.contactAoMesh);
+    }
+    if (this.contactAoMat) this.contactAoMat.dispose();
+    if (this.contactAoTex) this.contactAoTex.dispose();
     if (this.markMats) {
       for (const m of Object.values(this.markMats)) m.dispose();
     }

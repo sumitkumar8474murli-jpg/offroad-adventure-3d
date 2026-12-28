@@ -382,6 +382,11 @@ export class DesertTerrain {
     this.terrainPbr.map.repeat.set(16, 16);
     this.terrainPbr.bumpMap.repeat.set(16, 16);
     this.terrainPbr.roughnessMap.repeat.set(16, 16);
+    if (this.terrainPbr.aoMap) {
+      this.terrainPbr.aoMap.repeat.set(16, 16);
+      this.terrainPbr.aoMap.channel = 0;
+    }
+    if (this.terrainPbr.normalMap) this.terrainPbr.normalMap.repeat.set(16, 16);
 
     this.ramps = [];
     this.waterLevel = -999; // Dry desert!
@@ -393,6 +398,8 @@ export class DesertTerrain {
       bumpMap: this.terrainPbr.bumpMap,
       bumpScale: 0.48,
       roughnessMap: this.terrainPbr.roughnessMap,
+      aoMap: this.terrainPbr.aoMap || null,
+      aoMapIntensity: 0.56,
       roughness: 0.94,
       metalness: 0.03,
     });
@@ -824,21 +831,51 @@ export class DesertEnvironmentManager {
 
     this.woodPbr = createWoodPbrSet();
     this.rockPbr = createRockPbrSet();
+    if (this.rockPbr.aoMap) this.rockPbr.aoMap.channel = 0;
     this.asphaltPbr = createAsphaltPbrSet(1, 3);
     this.softSprite = createSoftParticleTexture();
     this.beaconMats = [];
+    this.practicalLightSources = [];
 
     this._initSharedAssets();
     this._buildMajorLandmarks();
+    this._registerDesertPracticalLights();
     this._planStreamedDesertProps();
     this.streamAround(DESERT_START_SPAWN.x, DESERT_START_SPAWN.z);
+  }
+
+  _registerDesertPracticalLights() {
+    const push = (pt, dy, color, intensity, distance, blink = false) => {
+      if (!pt) return;
+      const y = (this.terrain?.getHeightAt?.(pt.x, pt.z) ?? 0) + dy;
+      this.practicalLightSources.push({ x: pt.x, y, z: pt.z, color, intensity, distance, blink });
+    };
+    push(DESERT_GARAGE_POS, 5.4, '#ffba66', 24, 34);
+    push(DESERT_KEY_NODES.village, 5.8, '#ffb254', 20, 30);
+    push(DESERT_KEY_NODES.market, 5.6, '#ffa940', 22, 32);
+    push(DESERT_KEY_NODES.desertGate, 7.2, '#fbbf24', 22, 34);
+    push({ x: CANYON_BRIDGE.x - 42, z: CANYON_BRIDGE.z }, 8.0, '#ffae4c', 18, 30);
+    push({ x: CANYON_BRIDGE.x + 42, z: CANYON_BRIDGE.z }, 8.0, '#ffae4c', 18, 30);
+    push(DESERT_KEY_NODES.watchtower, 16.5, '#ef4444', 26, 40, true);
+    push(DESERT_KEY_NODES.stormShelter, 5.2, '#ffb65c', 26, 36);
+    push(DESERT_KEY_NODES.campGate, 6.8, '#7dd3fc', 24, 36);
+    push(DESERT_KEY_NODES.campParking, 5.5, '#34d399', 24, 36);
   }
 
   _initSharedAssets() {
     this.adobeWallSet = createPaintedWallPbrSet('#d7b18a');
     this.adobeMat = new THREE.MeshStandardMaterial({ map: this.adobeWallSet.map, bumpMap: this.adobeWallSet.bumpMap, roughness: 0.92 });
     this.adobeDarkMat = new THREE.MeshStandardMaterial({ color: '#9c6e46', roughness: 0.9 });
-    this.rockMat = new THREE.MeshStandardMaterial({ color: '#a86743', map: this.rockPbr.map, bumpMap: this.rockPbr.bumpMap, bumpScale: 0.35, roughness: 0.94 });
+    this.rockMat = new THREE.MeshStandardMaterial({
+      color: '#a86743',
+      map: this.rockPbr.map,
+      bumpMap: this.rockPbr.bumpMap,
+      bumpScale: 0.35,
+      roughnessMap: this.rockPbr.roughnessMap || null,
+      aoMap: this.rockPbr.aoMap || null,
+      aoMapIntensity: 0.72,
+      roughness: 0.94,
+    });
     this.cactusMat = new THREE.MeshStandardMaterial({ color: '#3b6b3a', roughness: 0.88 });
     this.railMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.65, roughness: 0.42 });
     this.postMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.5, roughness: 0.6 });
@@ -1592,7 +1629,9 @@ export class DesertEnvironmentManager {
     for (const pbr of [this.woodPbr, this.rockPbr, this.asphaltPbr, this.adobeWallSet]) {
       pbr?.map?.dispose?.();
       pbr?.bumpMap?.dispose?.();
+      pbr?.normalMap?.dispose?.();
       pbr?.roughnessMap?.dispose?.();
+      pbr?.aoMap?.dispose?.();
     }
     this.softSprite?.dispose?.();
   }

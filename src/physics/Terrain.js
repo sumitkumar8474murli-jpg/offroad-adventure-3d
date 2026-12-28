@@ -91,6 +91,11 @@ export class Terrain {
     this.terrainPbr.map.repeat.set(16, 16);
     this.terrainPbr.bumpMap.repeat.set(16, 16);
     this.terrainPbr.roughnessMap.repeat.set(16, 16);
+    if (this.terrainPbr.aoMap) {
+      this.terrainPbr.aoMap.repeat.set(16, 16);
+      this.terrainPbr.aoMap.channel = 0;
+    }
+    if (this.terrainPbr.normalMap) this.terrainPbr.normalMap.repeat.set(16, 16);
 
     this.ramps = [];
     this.waterLevel = WATER_LEVEL;
@@ -102,6 +107,8 @@ export class Terrain {
       bumpMap: this.terrainPbr.bumpMap,
       bumpScale: 0.44,
       roughnessMap: this.terrainPbr.roughnessMap,
+      aoMap: this.terrainPbr.aoMap || null,
+      aoMapIntensity: 0.58,
       roughness: 0.93,
       metalness: 0.04,
       envMapIntensity: 0.65,
@@ -588,7 +595,9 @@ export class Terrain {
     for (const pbr of [this.woodPbr, this.terrainPbr]) {
       pbr?.map?.dispose?.();
       pbr?.bumpMap?.dispose?.();
+      pbr?.normalMap?.dispose?.();
       pbr?.roughnessMap?.dispose?.();
+      pbr?.aoMap?.dispose?.();
     }
   }
 }

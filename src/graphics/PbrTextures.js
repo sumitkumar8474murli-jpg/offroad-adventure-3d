@@ -115,6 +115,11 @@ export function createTerrainPbrSet() {
   const bImg = bCtx.createImageData(size, size);
   const rImg = rCtx.createImageData(size, size);
 
+  const heights = new Float32Array(size * size);
+  const aoC = makeCanvas(size);
+  const aoCtx = aoC.getContext('2d');
+  const aoImg = aoCtx.createImageData(size, size);
+
   for (let y = 0; y < size; y++) {
     const v = y / size;
     for (let x = 0; x < size; x++) {
@@ -123,6 +128,7 @@ export function createTerrainPbrSet() {
       const micro = tileFbm(u, v, 16, 2, 307);
       const grit = hash2d(x, y, 911);
       const pebble = macro * 0.5 + micro * 0.35 + grit * 0.15;
+      heights[y * size + x] = pebble;
 
       // Subtle neutral albedo multiplier (vertex colors carry the biome hue)
       const lum = Math.round(188 + pebble * 64);
@@ -145,16 +151,26 @@ export function createTerrainPbrSet() {
       rImg.data[i + 1] = rough;
       rImg.data[i + 2] = rough;
       rImg.data[i + 3] = 255;
+
+      // Ambient occlusion darkens deep pebble/soil crevices
+      const ao = Math.round(THREE.MathUtils.clamp(165 + pebble * 90, 140, 255));
+      aoImg.data[i] = ao;
+      aoImg.data[i + 1] = ao;
+      aoImg.data[i + 2] = ao;
+      aoImg.data[i + 3] = 255;
     }
   }
   aCtx.putImageData(aImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
+  aoCtx.putImageData(aoImg, 0, 0);
 
   return {
     map: configureTexture(albedoC, { repeatX: repeat, repeatY: repeat, isColor: true }),
     bumpMap: configureTexture(bumpC, { repeatX: repeat, repeatY: repeat, isColor: false }),
+    normalMap: heightToNormalTexture(heights, size, 2.2, repeat, repeat),
     roughnessMap: configureTexture(roughC, { repeatX: repeat, repeatY: repeat, isColor: false }),
+    aoMap: configureTexture(aoC, { repeatX: repeat, repeatY: repeat, isColor: false }),
   };
 }
 
@@ -224,10 +240,16 @@ export function createRockPbrSet() {
   const size = 256;
   const aC = makeCanvas(size);
   const bC = makeCanvas(size);
+  const rC = makeCanvas(size);
+  const aoC = makeCanvas(size);
   const aCtx = aC.getContext('2d');
   const bCtx = bC.getContext('2d');
+  const rCtx = rC.getContext('2d');
+  const aoCtx = aoC.getContext('2d');
   const aImg = aCtx.createImageData(size, size);
   const bImg = bCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aoImg = aoCtx.createImageData(size, size);
 
   for (let y = 0; y < size; y++) {
     const v = y / size;
@@ -248,14 +270,30 @@ export function createRockPbrSet() {
       bImg.data[i + 1] = b;
       bImg.data[i + 2] = b;
       bImg.data[i + 3] = 255;
+
+      const r = Math.round(THREE.MathUtils.clamp(192 + val * 58, 175, 252));
+      rImg.data[i] = r;
+      rImg.data[i + 1] = r;
+      rImg.data[i + 2] = r;
+      rImg.data[i + 3] = 255;
+
+      const ao = Math.round(THREE.MathUtils.clamp(138 + val * 116, 120, 255));
+      aoImg.data[i] = ao;
+      aoImg.data[i + 1] = ao;
+      aoImg.data[i + 2] = ao;
+      aoImg.data[i + 3] = 255;
     }
   }
   aCtx.putImageData(aImg, 0, 0);
   bCtx.putImageData(bImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  aoCtx.putImageData(aoImg, 0, 0);
 
   return {
     map: configureTexture(aC, { repeatX: 2, repeatY: 2, isColor: true }),
     bumpMap: configureTexture(bC, { repeatX: 2, repeatY: 2, isColor: false }),
+    roughnessMap: configureTexture(rC, { repeatX: 2, repeatY: 2, isColor: false }),
+    aoMap: configureTexture(aoC, { repeatX: 2, repeatY: 2, isColor: false }),
   };
 }
 
