@@ -1,11 +1,22 @@
 import * as THREE from 'three';
-import { NPC_SPOTS, WOODEN_BRIDGE, WATER_LEVEL } from '../world/Level1WorldData.js';
+import {
+  NPC_SPOTS,
+  WOODEN_BRIDGE,
+  WATER_LEVEL,
+  START_SPAWN,
+  FUEL_STATIONS,
+  ROAD_LENGTH,
+  queryRoadAt,
+  getRoadPointAtKm,
+} from '../world/Level1WorldData.js';
 
-/**
- * Clean replacement Campaign Levels (old placeholder Levels 1-3 removed completely).
- * Level 1: THE GREAT MOUNTAIN JOURNEY — 15 connected locations, 6 playable stages,
- * interactive Villager & Resort NPCs, Cargo Delivery, real bridge/river/parking checks.
- */
+export const CAREER_PROGRESS_KEY = 'offroad_adventure_3d_level1_progress_v1';
+
+function wp(stage, km, label, radius = 22.0) {
+  const p = getRoadPointAtKm(km);
+  return { stage, type: 'waypoint', x: p.x, z: p.z, label, radius };
+}
+
 export const CAREER_LEVELS = [
   {
     level: 1,
@@ -14,25 +25,25 @@ export const CAREER_LEVELS = [
     difficulty: 'Easy',
     missionType: 'Cargo Delivery',
     targetPlaytime: '20–30 min',
-    subtitle: 'Village Garage → Wooden Bridge → Mountain Resort (6 Stages)',
-    objective: 'Load important cargo from Rohan and deliver it to the Mountain Resort Parking Area.',
+    subtitle: `${(ROAD_LENGTH / 1000).toFixed(1)} km · 6 Stages · 15 Locations`,
+    objective: 'Load cargo at Village Garage and deliver it across 19+ km to the Mountain Resort!',
     briefing: {
       speaker: 'Rohan · Village Dispatch',
       story:
-        'Welcome to the valley! The Mountain Resort urgently needs supply crates delivered before sunset. Load the cargo at the Village Garage, cross the old Wooden Bridge, brave the Muddy Forest Track, climb the Winding Mountain Road past the Viewpoint, wade through the Shallow River Crossing, and park cleanly at the Resort!',
+        'The Mountain Resort urgently needs supply crates delivered across the valley (~19.6 km!). Load the cargo at Village Garage, drive through the Village Roads, cross the 180 m Wooden Bridge over the Flowing River, brave the 5 km Green Forest & deep Muddy Road pits, conquer the multi-switchback Winding Mountain Climb & Shallow River Crossing, and park cleanly at the Mountain Resort!',
       cargo: 'Alpine Medical & Provision Crates (4×4 Secured)',
       rewards: '1000 Coins · 500 XP · Unlocks Level 2',
       stages: [
         '1. Village Departure — Meet Rohan, load cargo & reach Village Gate',
-        '2. Village Road — Drive past Market, Houses & Fields to Village Exit',
-        '3. Wooden Bridge — Cross the Flowing River bridge to Bridge Exit',
-        '4. Green Forest & Muddy Road — Reach Forest Rest Area',
-        '5. Mountain Climb & River Crossing — Viewpoint & Shallow River Exit',
-        '6. Final Destination — Greet Ananya & park in the glowing Parking Zone',
+        '2. Village Road (~2.6 km) — Market, Houses, Farms & Crosswalks → Exit',
+        '3. Wooden Bridge & River Valley (~1.9 km) — 180 m Bridge & Waterfall',
+        '4. Deep Green Forest & Muddy Road (~4.6 km) — Trail Waypoints → Rest Area (Refuel + 50% Repair)',
+        '5. Mountain Climb & River Crossing (~8.6 km) — Hairpins, Viewpoint (Refuel + 50% Repair), Ford & Rocks',
+        '6. Resort Approach & Parking (~1.8 km) — Meet Ananya & Park inside target zone',
       ],
     },
-    timeLimitSec: 1800, // Generous 30-min campaign clock
-    startPos: { x: -168.5, z: -156.0, yaw: Math.atan2(14, 4.5) },
+    timeLimitSec: 2700, // Generous 45-min clock for authentic 20-30 min expedition
+    startPos: START_SPAWN,
     timeMode: 'day',
     weatherMode: 'clear',
     trackSafety: false,
@@ -40,81 +51,28 @@ export const CAREER_LEVELS = [
     startFuelPct: 100,
     rewards: { xp: 500, coins: 1000 },
     checkpoints: [
-      {
-        stage: 1,
-        type: 'cargo',
-        x: NPC_SPOTS.cargoZone.x,
-        z: NPC_SPOTS.cargoZone.z,
-        label: 'Load Cargo at Village Garage',
-        tutorial: 'Drive next to the crates & press E/F (or tap Load Cargo).',
-        radius: 8.5,
-      },
-      {
-        stage: 1,
-        type: 'gate',
-        x: -138,
-        z: -148,
-        label: 'Village Gate Checkpoint',
-        tutorial: 'PC: WASD/↑↓←→ Drive · Space HB · H Horn · C Cam · R Reset',
-        radius: 9.0,
-      },
-      {
-        stage: 2,
-        type: 'checkpoint',
-        x: -22,
-        z: -115,
-        label: 'Village Exit Checkpoint',
-        radius: 9.0,
-      },
-      {
-        stage: 3,
-        type: 'bridge',
-        x: 34,
-        z: -115,
-        label: 'Bridge Exit (Cross Wooden Bridge)',
-        radius: 9.5,
-      },
-      {
-        stage: 4,
-        type: 'rest',
-        x: 148,
-        z: -22,
-        label: 'Forest Rest Area Checkpoint',
-        radius: 10.0,
-      },
-      {
-        stage: 5,
-        type: 'viewpoint',
-        x: -72,
-        z: 122,
-        label: 'Mountain Viewpoint Checkpoint',
-        radius: 10.5,
-      },
-      {
-        stage: 5,
-        type: 'river_exit',
-        x: -148,
-        z: 40,
-        label: 'River Crossing Exit & Rocky Road',
-        radius: 10.5,
-      },
-      {
-        stage: 6,
-        type: 'resort_npc',
-        x: -158,
-        z: -32,
-        label: 'Mountain Resort Gate (Meet Ananya)',
-        radius: 10.5,
-      },
-      {
-        stage: 6,
-        type: 'parking',
-        x: NPC_SPOTS.parkingZone.x,
-        z: NPC_SPOTS.parkingZone.z,
-        label: 'Park Inside Glowing Parking Zone',
-        radius: NPC_SPOTS.parkingZone.radius,
-        isFinal: true,
-      },
+      { stage: 1, type: 'cargo', x: NPC_SPOTS.cargoZone.x, z: NPC_SPOTS.cargoZone.z, label: 'Load Cargo at Village Garage', radius: 10.5 },
+      { stage: 1, type: 'gate', x: -1950, z: -1760, label: 'Village Gate (Departure)', radius: 14.0 },
+      { stage: 2, type: 'checkpoint', x: -1040, z: -1640, label: 'Village Houses & Crosswalks', radius: 18.0 },
+      { stage: 2, type: 'checkpoint', x: 260, z: -1380, label: 'Village Exit (~2.6 km)', radius: 18.0 },
+      { stage: 3, type: 'bridge', x: 1055, z: -1360, label: 'Bridge Exit (Cross 180 m Bridge)', radius: 18.0 },
+      { stage: 3, type: 'checkpoint', x: 2080, z: -900, label: 'River Valley Exit (~4.6 km)', radius: 18.0 },
+      wp(4, 5.8, 'Green Forest Trail (~5.8 km)'),
+      wp(4, 6.9, 'Muddy Road Entry (~6.9 km)'),
+      { stage: 4, type: 'checkpoint', x: 1060, z: 430, label: 'Deep Muddy Road Track (~7.5 km)', radius: 22.0 },
+      wp(4, 8.4, 'Forest Trail Bend (~8.4 km)'),
+      { stage: 4, type: 'rest', x: 2360, z: 880, label: 'Forest Rest Area (~9.2 km · Refuel + 50% Repair)', radius: 22.0, autoService: true, repairPct: 50 },
+      wp(5, 10.2, 'Lower Mountain Switchback (~10.2 km)'),
+      wp(5, 11.31, 'Mid-Climb Hairpin Turn (~11.3 km)'),
+      wp(5, 12.4, 'Alpine Hairpin Bend (~12.4 km)'),
+      wp(5, 13.5, 'Upper Ridge Climb (~13.5 km)'),
+      { stage: 5, type: 'viewpoint', x: -1240, z: 1840, label: 'Mountain Viewpoint (~14.6 km · Refuel + 50% Repair)', radius: 22.0, autoService: true, repairPct: 50 },
+      wp(5, 15.4, 'Descent to River Crossing (~15.4 km)'),
+      { stage: 5, type: 'waypoint', x: -1260, z: 680, label: 'Shallow River Crossing (~16.2 km)', radius: 24.0 },
+      wp(5, 16.95, 'Rocky Boulder Trail (~17.0 km)'),
+      { stage: 5, type: 'river_exit', x: -1940, z: -400, label: 'River Crossing & Rocky Exit (~17.8 km)', radius: 22.0 },
+      { stage: 6, type: 'resort_npc', x: -720, z: -440, label: 'Mountain Resort Gate (Meet Ananya)', radius: 20.0 },
+      { stage: 6, type: 'parking', x: NPC_SPOTS.parkingZone.x, z: NPC_SPOTS.parkingZone.z, label: 'Park Inside Glowing Parking Zone', radius: NPC_SPOTS.parkingZone.radius, isFinal: true },
     ],
   },
   {
@@ -126,8 +84,8 @@ export const CAREER_LEVELS = [
     targetPlaytime: 'Locked',
     subtitle: 'Complete Level 1 to unlock Level 2',
     objective: 'Finish The Great Mountain Journey to unlock this expedition.',
-    timeLimitSec: 1200,
-    startPos: { x: -168.5, z: -156.0, yaw: Math.atan2(14, 4.5) },
+    timeLimitSec: 1800,
+    startPos: START_SPAWN,
     timeMode: 'sunrise',
     weatherMode: 'cloudy',
     trackSafety: true,
@@ -140,71 +98,42 @@ export const CAREER_LEVELS = [
 export const FREE_DRIVE_DEF = {
   id: 'free_drive',
   title: 'Free Drive / Exploration',
-  subtitle: 'Explore all 15 connected mountain locations at your own pace',
-  startPos: { x: -168.5, z: -156.0, yaw: Math.atan2(14, 4.5) },
+  subtitle: `Roam the entire ${(ROAD_LENGTH / 1000).toFixed(1)} km mountain range`,
+  startPos: START_SPAWN,
   timeMode: 'day',
   weatherMode: 'clear',
   startFuelPct: 100,
 };
 
 function createFriendlyNpcMesh(shirtColor, hatColor) {
-  const group = new THREE.Group();
-  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: '#d5a077', roughness: 0.62 });
-  const hatMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.65 });
-  const eyeMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.25 });
-
-  const legs = [
-    [-0.115, 0.43, 0],
-    [0.115, 0.43, 0],
-  ];
-  for (const [lx, ly, lz] of legs) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.54, 6, 10), pantsMat);
-    leg.position.set(lx, ly, lz);
-    group.add(leg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.24), pantsMat);
-    shoe.position.set(lx, 0.05, 0.05);
-    group.add(shoe);
+  const g = new THREE.Group();
+  const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 });
+  const pants = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.85 });
+  const skin = new THREE.MeshStandardMaterial({ color: '#d5a077', roughness: 0.62 });
+  const hat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.65 });
+  for (const lx of [-0.115, 0.115]) {
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.088, 0.54, 6, 8), pants);
+    leg.position.set(lx, 0.43, 0);
+    g.add(leg);
   }
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.36, 8, 12), shirtMat);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.36, 6, 10), shirt);
   torso.position.y = 1.08;
-  group.add(torso);
-
-  const lArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.44, 6, 10), shirtMat);
-  lArm.position.set(-0.29, 1.08, 0);
-  lArm.rotation.z = -0.18;
-  group.add(lArm);
-
-  const rArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.44, 6, 10), shirtMat);
-  rArm.position.set(0.32, 1.34, 0.06);
-  rArm.rotation.z = -2.2;
-  group.add(rArm);
-  group.userData.waveArm = rArm;
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 14, 12), skinMat);
+  g.add(torso);
+  const rArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.44, 6, 8), shirt);
+  rArm.position.set(0.32, 1.34, 0.06); rArm.rotation.z = -2.2;
+  g.add(rArm);
+  g.userData.waveArm = rArm;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 10), skin);
   head.position.y = 1.56;
-  group.add(head);
-  for (const ex of [-0.055, 0.055]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), eyeMat);
-    eye.position.set(ex, 1.58, 0.15);
-    group.add(eye);
-  }
-  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.14, 12), hatMat);
-  hat.position.y = 1.71;
-  group.add(hat);
-
-  // Subtle glowing marker ring above NPC so players spot them effortlessly
-  const marker = new THREE.Mesh(
-    new THREE.RingGeometry(0.32, 0.44, 24),
-    new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide })
-  );
-  marker.rotation.x = Math.PI / 2;
-  marker.position.y = 2.25;
-  group.add(marker);
-  group.userData.marker = marker;
-
-  return group;
+  g.add(head);
+  const hatM = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.14, 10), hat);
+  hatM.position.y = 1.71;
+  g.add(hatM);
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 24), new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide }));
+  marker.rotation.x = Math.PI / 2; marker.position.y = 2.3;
+  g.add(marker);
+  g.userData.marker = marker;
+  return g;
 }
 
 function createCargoCratesGroup() {
@@ -212,37 +141,22 @@ function createCargoCratesGroup() {
   const crateMat = new THREE.MeshStandardMaterial({ color: '#b48349', roughness: 0.85 });
   const strapMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.55 });
   const tarpMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.72 });
-
-  const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.52, 0.62), crateMat);
-  c1.position.set(-0.34, 0.26, 0);
-  g.add(c1);
-  const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.48, 0.58), crateMat);
-  c2.position.set(0.38, 0.24, 0.04);
-  g.add(c2);
-  const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.52), tarpMat);
-  c3.position.set(0.02, 0.68, -0.02);
-  g.add(c3);
-  const strap = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 0.08), strapMat);
-  strap.position.set(0, 0.53, 0.0);
-  g.add(strap);
-
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.52, 0.62), crateMat); c1.position.set(-0.34, 0.26, 0); g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.48, 0.58), crateMat); c2.position.set(0.38, 0.24, 0.04); g.add(c2);
+  const c3 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.52), tarpMat); c3.position.set(0.02, 0.68, -0.02); g.add(c3);
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.06, 0.08), strapMat); strap.position.set(0, 0.53, 0); g.add(strap);
   return g;
 }
 
-/**
- * Manages Level 1: THE GREAT MOUNTAIN JOURNEY (6 continuous stages across 15 locations),
- * interactive Villager & Resort NPCs, cargo pallet loading/delivery, bridge & river crossing
- * validation, real glowing Parking Target Zone (zero button-skip!), and progress tracking.
- */
 export class MissionManager {
   constructor(scene, terrain, callbacks = {}) {
     this.scene = scene;
     this.terrain = terrain;
     this.callbacks = callbacks;
 
-    this.gameMode = 'free'; // 'free' | 'career'
+    this.gameMode = 'free';
     this.activeMission = null;
-    this.status = 'idle'; // 'idle' | 'active' | 'completed' | 'failed'
+    this.status = 'idle';
     this.checkpointIndex = 0;
     this.timeRemaining = 0;
     this.elapsedTime = 0;
@@ -253,17 +167,17 @@ export class MissionManager {
     this.failReason = '';
     this.lastResult = null;
 
-    // Level 1 Cargo & Verification flags
-    this.cargoState = 'unloaded'; // 'unloaded' | 'loaded' | 'delivered'
+    this.cargoState = 'unloaded';
     this.cargoIntegrity = 100;
     this.crossedBridgeDeck = false;
     this.crossedShallowRiver = false;
     this.resortGreeted = false;
     this.parkHoldSec = 0;
     this.parkRequiredSec = 1.2;
-    this.contextPrompt = null; // { kind: 'cargo' | 'parking' | 'npc', text, actionLabel?, progress? }
-    this.directionAngleRad = 0; // Relative angle to checkpoint for HUD compass arrow
+    this.contextPrompt = null;
+    this.directionAngleRad = 0;
     this.vehicleRef = null;
+    this._lastFuelRefillAt = -99;
 
     this._buildVisuals();
     this._buildNpcsAndCargo();
@@ -273,142 +187,70 @@ export class MissionManager {
   _buildVisuals() {
     this.checkpointGroup = new THREE.Group();
     this.checkpointGroup.visible = false;
-
-    this.ringMat = new THREE.MeshStandardMaterial({
-      color: '#fbbf24',
-      emissive: '#f59e0b',
-      emissiveIntensity: 1.7,
-      roughness: 0.25,
-      transparent: true,
-      opacity: 0.9,
-    });
-    this.ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.28, 10, 32), this.ringMat);
-    this.ringMesh.position.y = 4.2;
+    this.ringMat = new THREE.MeshStandardMaterial({ color: '#fbbf24', emissive: '#f59e0b', emissiveIntensity: 1.7, transparent: true, opacity: 0.9 });
+    this.ringMesh = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.36, 10, 32), this.ringMat);
+    this.ringMesh.position.y = 5.5;
     this.checkpointGroup.add(this.ringMesh);
-
-    this.beaconMat = new THREE.MeshBasicMaterial({
-      color: '#fbbf24',
-      transparent: true,
-      opacity: 0.18,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    this.beaconMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.6, 48, 14, 1, true), this.beaconMat);
-    this.beaconMesh.position.y = 24;
+    this.beaconMat = new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false });
+    this.beaconMesh = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 4.5, 110, 14, 1, true), this.beaconMat);
+    this.beaconMesh.position.y = 55;
     this.checkpointGroup.add(this.beaconMesh);
-
-    this.haloMesh = new THREE.Mesh(
-      new THREE.RingGeometry(3.5, 4.9, 32).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#fbbf24',
-        transparent: true,
-        opacity: 0.52,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      })
-    );
-    this.haloMesh.position.y = 0.24;
+    this.haloMesh = new THREE.Mesh(new THREE.RingGeometry(4.4, 6.2, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+    this.haloMesh.position.y = 0.28;
     this.checkpointGroup.add(this.haloMesh);
-
     this.scene.add(this.checkpointGroup);
 
-    // Floating 3D directional arrow above vehicle pointing straight toward next target
     this.arrowGroup = new THREE.Group();
     this.arrowGroup.visible = false;
-    const arrowMat = new THREE.MeshStandardMaterial({
-      color: '#f59e0b',
-      emissive: '#d97706',
-      emissiveIntensity: 1.2,
-      roughness: 0.3,
-    });
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.95, 4), arrowMat);
-    cone.rotation.x = Math.PI / 2;
-    cone.position.z = 0.48;
-    this.arrowGroup.add(cone);
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.72), arrowMat);
+    const arrowMat = new THREE.MeshStandardMaterial({ color: '#f59e0b', emissive: '#d97706', emissiveIntensity: 1.2 });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.0, 4), arrowMat);
+    cone.rotation.x = Math.PI / 2; cone.position.z = 0.5;
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.72), arrowMat);
     shaft.position.z = -0.18;
-    this.arrowGroup.add(shaft);
+    this.arrowGroup.add(cone, shaft);
     this.scene.add(this.arrowGroup);
   }
 
   _buildNpcsAndCargo() {
-    // 1. Villager NPC (Rohan) at Village Garage
     this.villagerNpc = createFriendlyNpcMesh('#e67e22', '#7c3228');
-    const vy = this.terrain.getHeightAt(NPC_SPOTS.villager.x, NPC_SPOTS.villager.z);
-    this.villagerNpc.position.set(NPC_SPOTS.villager.x, vy, NPC_SPOTS.villager.z);
+    this.villagerNpc.position.set(NPC_SPOTS.villager.x, this.terrain.getHeightAt(NPC_SPOTS.villager.x, NPC_SPOTS.villager.z), NPC_SPOTS.villager.z);
     this.villagerNpc.rotation.y = NPC_SPOTS.villager.yaw;
     this.scene.add(this.villagerNpc);
 
-    // 2. Resort NPC (Ananya) outside Mountain Resort
     this.resortNpc = createFriendlyNpcMesh('#10b981', '#1e3a5f');
-    const ry = this.terrain.getHeightAt(NPC_SPOTS.resortHost.x, NPC_SPOTS.resortHost.z);
-    this.resortNpc.position.set(NPC_SPOTS.resortHost.x, ry, NPC_SPOTS.resortHost.z);
+    this.resortNpc.position.set(NPC_SPOTS.resortHost.x, this.terrain.getHeightAt(NPC_SPOTS.resortHost.x, NPC_SPOTS.resortHost.z), NPC_SPOTS.resortHost.z);
     this.resortNpc.rotation.y = NPC_SPOTS.resortHost.yaw;
     this.scene.add(this.resortNpc);
 
-    // 3. Pickup Cargo Pallet at Village Garage
     this.groundCargo = createCargoCratesGroup();
-    const cy = this.terrain.getHeightAt(NPC_SPOTS.cargoZone.x, NPC_SPOTS.cargoZone.z);
-    this.groundCargo.position.set(NPC_SPOTS.cargoZone.x, cy + 0.08, NPC_SPOTS.cargoZone.z);
-    this.groundCargo.scale.setScalar(1.25);
+    this.groundCargo.position.set(NPC_SPOTS.cargoZone.x, this.terrain.getHeightAt(NPC_SPOTS.cargoZone.x, NPC_SPOTS.cargoZone.z) + 0.1, NPC_SPOTS.cargoZone.z);
+    this.groundCargo.scale.setScalar(1.3);
     this.scene.add(this.groundCargo);
 
-    // 4. Vehicle-attached Cargo visual (shown once player loads cargo!)
     this.attachedCargo = createCargoCratesGroup();
     this.attachedCargo.visible = false;
   }
 
   _buildParkingZone() {
     const p = NPC_SPOTS.parkingZone;
-    const py = this.terrain.getHeightAt(p.x, p.z) + 0.16;
     this.parkingZoneGroup = new THREE.Group();
-    this.parkingZoneGroup.position.set(p.x, py, p.z);
+    this.parkingZoneGroup.position.set(p.x, this.terrain.getHeightAt(p.x, p.z) + 0.24, p.z);
     this.parkingZoneGroup.rotation.y = p.yaw;
     this.parkingZoneGroup.visible = false;
 
-    const borderMat = new THREE.MeshBasicMaterial({
-      color: '#34d399',
-      transparent: true,
-      opacity: 0.78,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const fillMat = new THREE.MeshBasicMaterial({
-      color: '#10b981',
-      transparent: true,
-      opacity: 0.22,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const fill = new THREE.Mesh(new THREE.PlaneGeometry(p.width, p.length), fillMat);
+    this.parkingZoneFillMat = new THREE.MeshBasicMaterial({ color: '#10b981', transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+    const fill = new THREE.Mesh(new THREE.PlaneGeometry(p.width, p.length), this.parkingZoneFillMat);
     fill.rotation.x = -Math.PI / 2;
     this.parkingZoneGroup.add(fill);
-
-    const frame = new THREE.Mesh(new THREE.RingGeometry(3.3, 4.3, 32), borderMat);
-    frame.rotation.x = -Math.PI / 2;
+    const frame = new THREE.Mesh(new THREE.RingGeometry(3.5, 4.7, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
     frame.position.y = 0.05;
     this.parkingZoneGroup.add(frame);
-
-    const pillarMat = new THREE.MeshBasicMaterial({
-      color: '#34d399',
-      transparent: true,
-      opacity: 0.5,
-      depthWrite: false,
-    });
-    this.parkingPillars = [];
-    for (const [cx, cz] of [
-      [-p.width / 2, -p.length / 2],
-      [p.width / 2, -p.length / 2],
-      [-p.width / 2, p.length / 2],
-      [p.width / 2, p.length / 2],
-    ]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 4.5, 8), pillarMat);
-      post.position.set(cx, 2.25, cz);
+    const pillarMat = new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.55, depthWrite: false });
+    for (const [cx, cz] of [[-p.width / 2, -p.length / 2], [p.width / 2, -p.length / 2], [-p.width / 2, p.length / 2], [p.width / 2, p.length / 2]]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 5.2, 8), pillarMat);
+      post.position.set(cx, 2.6, cz);
       this.parkingZoneGroup.add(post);
-      this.parkingPillars.push(post);
     }
-
-    this.parkingZoneFillMat = fillMat;
     this.scene.add(this.parkingZoneGroup);
   }
 
@@ -424,15 +266,12 @@ export class MissionManager {
     if (!this.vehicleRef) return;
     const id = this.vehicleRef.vehicleModelId;
     if (id === 'expedition') {
-      // Compact touring delivery box behind Ninja H2R rider
       this.attachedCargo.scale.set(0.36, 0.4, 0.42);
       this.attachedCargo.position.set(0, 0.35, -0.78);
     } else if (id === 'crawler') {
-      // Seated squarely inside Jeep Gladiator open truck bed!
       this.attachedCargo.scale.set(0.86, 0.85, 0.92);
       this.attachedCargo.position.set(0, 0.18, -1.28);
     } else {
-      // Strapped roof expedition cargo rack on Mahindra Thar 4x4
       this.attachedCargo.scale.set(0.68, 0.56, 0.72);
       this.attachedCargo.position.set(0, 0.92, -0.58);
     }
@@ -457,9 +296,78 @@ export class MissionManager {
     this.lastResult = null;
   }
 
-  startCareerLevel(levelNum = 1) {
-    const def = CAREER_LEVELS[0]; // Only Level 1 is playable right now
+  getSavedProgress() {
+    try {
+      const raw = localStorage.getItem(CAREER_PROGRESS_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      const maxIdx = CAREER_LEVELS[0].checkpoints.length - 1;
+      if (
+        !s ||
+        s.level !== 1 ||
+        typeof s.checkpointIndex !== 'number' ||
+        s.checkpointIndex < 1 ||
+        s.checkpointIndex > maxIdx ||
+        typeof s.spawnX !== 'number' ||
+        typeof s.spawnZ !== 'number'
+      ) {
+        return null;
+      }
+      return s;
+    } catch {
+      return null;
+    }
+  }
+
+  clearSavedProgress() {
+    try {
+      localStorage.removeItem(CAREER_PROGRESS_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  saveProgressSnapshot(vehicle = null, reachedLabel = '') {
+    if (this.gameMode !== 'career' || !this.activeMission || this.status !== 'active') return null;
+    if (this.checkpointIndex < 1) return null;
+    const prevIdx = Math.max(0, this.checkpointIndex - 1);
+    const prevCp = this.activeMission.checkpoints[prevIdx];
+    const nextCp = this.activeMission.checkpoints[this.checkpointIndex] || prevCp;
+    const rq = queryRoadAt(prevCp.x, prevCp.z);
+    const spawnYaw = Math.atan2(rq.point.tx, rq.point.tz);
+    const snapshot = {
+      level: 1,
+      checkpointIndex: this.checkpointIndex,
+      stage: nextCp.stage || this.stageNumber,
+      label: reachedLabel || prevCp.label,
+      nextLabel: nextCp.label,
+      km: Math.round((rq.point.distM / 1000) * 100) / 100,
+      spawnX: rq.point.x,
+      spawnZ: rq.point.z,
+      spawnYaw,
+      cargoState: this.cargoState,
+      cargoIntegrity: Math.round(this.cargoIntegrity),
+      crossedBridgeDeck: Boolean(this.crossedBridgeDeck),
+      crossedShallowRiver: Boolean(this.crossedShallowRiver),
+      resortGreeted: Boolean(this.resortGreeted),
+      timeRemaining: Math.max(120, Math.round(this.timeRemaining)),
+      elapsedTime: Math.round(this.elapsedTime * 10) / 10,
+      fuelPct: vehicle ? Math.max(35, Math.round(vehicle.fuelPct ?? 100)) : 100,
+      damage: vehicle ? Math.min(85, Math.max(0, Math.round(vehicle.damage ?? 0))) : 0,
+      savedAt: Date.now(),
+    };
+    try {
+      localStorage.setItem(CAREER_PROGRESS_KEY, JSON.stringify(snapshot));
+    } catch {
+      // ignore storage errors
+    }
+    return snapshot;
+  }
+
+  startCareerLevel(levelNum = 1, { resetSave = true } = {}) {
+    const def = CAREER_LEVELS[0];
     if (Number(levelNum) > 1) return def;
+    if (resetSave) this.clearSavedProgress();
     this.gameMode = 'career';
     this.activeMission = def;
     this.status = 'active';
@@ -485,10 +393,40 @@ export class MissionManager {
     return def;
   }
 
-  retryCurrentMission() {
-    if (this.gameMode === 'career') {
-      return this.startCareerLevel(1);
+  resumeCareerLevel(levelNum = 1) {
+    const saved = this.getSavedProgress();
+    if (!saved || Number(levelNum) > 1) {
+      return { def: this.startCareerLevel(1, { resetSave: false }), saved: null };
     }
+    const def = CAREER_LEVELS[0];
+    this.gameMode = 'career';
+    this.activeMission = def;
+    this.status = 'active';
+    this.checkpointIndex = Math.min(saved.checkpointIndex, def.checkpoints.length - 1);
+    this.stageNumber = saved.stage || def.checkpoints[this.checkpointIndex]?.stage || 1;
+    this.timeRemaining = Math.max(120, Number(saved.timeRemaining) || def.timeLimitSec);
+    this.elapsedTime = Math.max(0, Number(saved.elapsedTime) || 0);
+    this.progressPct = Math.min(99, Math.round(((saved.km || 0) * 1000 / ROAD_LENGTH) * 100));
+    this.failReason = '';
+    this.lastResult = null;
+    this.cargoState = saved.cargoState || 'loaded';
+    this.cargoIntegrity = Math.max(25, Math.min(100, Number(saved.cargoIntegrity) || 100));
+    this.crossedBridgeDeck = Boolean(saved.crossedBridgeDeck);
+    this.crossedShallowRiver = Boolean(saved.crossedShallowRiver);
+    this.resortGreeted = Boolean(saved.resortGreeted);
+    this.parkHoldSec = 0;
+    this.contextPrompt = null;
+    const isLoaded = this.cargoState === 'loaded';
+    this.groundCargo.visible = !isLoaded;
+    this.attachedCargo.visible = isLoaded;
+    this.parkingZoneGroup.visible = false;
+    this._updateAttachedCargoMount();
+    this._positionActiveCheckpoint();
+    return { def, saved };
+  }
+
+  retryCurrentMission() {
+    if (this.gameMode === 'career') return this.startCareerLevel(1, { resetSave: true });
     this.startFreeDrive();
     return null;
   }
@@ -498,19 +436,14 @@ export class MissionManager {
     return this.activeMission.checkpoints[this.checkpointIndex] || null;
   }
 
-  /**
-   * Player-triggered Cargo Loading action (keyboard E/F or touch button).
-   * Only allowed when inside the Village Garage Cargo Zone and Stage 1 cargo step is active.
-   */
   tryInteract(vehicle) {
     if (this.status !== 'active' || !this.activeMission) return false;
     const cp = this.getActiveCheckpoint();
     if (!cp || cp.type !== 'cargo' || this.cargoState !== 'unloaded') return false;
-
     const v = vehicle || this.vehicleRef;
     if (!v) return false;
     const dist = Math.hypot(v.chassisBody.position.x - cp.x, v.chassisBody.position.z - cp.z);
-    if (dist > cp.radius + 1.5 || v.speedKmh > 12) return false;
+    if (dist > cp.radius + 2.0 || v.speedKmh > 12) return false;
 
     this.cargoState = 'loaded';
     this.groundCargo.visible = false;
@@ -519,6 +452,7 @@ export class MissionManager {
     this.checkpointIndex += 1;
     this._positionActiveCheckpoint();
     this.contextPrompt = null;
+    this.saveProgressSnapshot(v, 'Cargo Loaded at Village Garage');
 
     if (this.callbacks.onCargoLoaded) this.callbacks.onCargoLoaded();
     if (this.callbacks.onCheckpointReached) {
@@ -541,19 +475,33 @@ export class MissionManager {
       this.parkingZoneGroup.visible = false;
       return;
     }
-
     this.stageNumber = cp.stage || 1;
     const isPark = cp.type === 'parking';
     this.parkingZoneGroup.visible = isPark;
     this.checkpointGroup.visible = !isPark;
     this.arrowGroup.visible = true;
-
     const groundY = this.terrain.getHeightAt(cp.x, cp.z);
-    const y = Math.max(groundY, cp.type === 'bridge' ? WOODEN_BRIDGE.deckY : WATER_LEVEL + 0.5);
-    this.checkpointGroup.position.set(cp.x, y, cp.z);
+    this.checkpointGroup.position.set(cp.x, Math.max(groundY, cp.type === 'bridge' ? 4.5 : WATER_LEVEL + 0.5), cp.z);
 
-    const col = cp.isFinal ? '#34d399' : cp.type === 'cargo' ? '#38bdf8' : '#fbbf24';
-    const emissive = cp.isFinal ? '#10b981' : cp.type === 'cargo' ? '#0284c7' : '#f59e0b';
+    const isService = Boolean(cp.autoService);
+    const col = cp.isFinal
+      ? '#34d399'
+      : isService
+      ? '#2dd4bf'
+      : cp.type === 'cargo'
+      ? '#38bdf8'
+      : cp.type === 'waypoint'
+      ? '#fde047'
+      : '#fbbf24';
+    const emissive = cp.isFinal
+      ? '#10b981'
+      : isService
+      ? '#14b8a6'
+      : cp.type === 'cargo'
+      ? '#0284c7'
+      : cp.type === 'waypoint'
+      ? '#eab308'
+      : '#f59e0b';
     this.ringMat.color.set(col);
     this.ringMat.emissive.set(emissive);
     this.beaconMat.color.set(col);
@@ -562,9 +510,7 @@ export class MissionManager {
 
   applyImpactPenalty(intensity) {
     if (this.status !== 'active' || this.cargoState !== 'loaded') return;
-    if (intensity > 0.35) {
-      this.cargoIntegrity = Math.max(25, this.cargoIntegrity - Math.round(intensity * 6));
-    }
+    if (intensity > 0.35) this.cargoIntegrity = Math.max(25, this.cargoIntegrity - Math.round(intensity * 5));
   }
 
   _failMission(reason) {
@@ -591,6 +537,7 @@ export class MissionManager {
   _completeMission() {
     if (this.status !== 'active') return;
     this.status = 'completed';
+    this.clearSavedProgress();
     this.progressPct = 100;
     this.cargoState = 'delivered';
     this.attachedCargo.visible = false;
@@ -598,7 +545,6 @@ export class MissionManager {
     this.checkpointGroup.visible = false;
     this.arrowGroup.visible = false;
     this.parkingZoneGroup.visible = false;
-
     this.lastResult = {
       status: 'completed',
       mode: 'career',
@@ -607,8 +553,8 @@ export class MissionManager {
       elapsedSec: Math.round(this.elapsedTime * 10) / 10,
       timeRemaining: Math.round(this.timeRemaining),
       cargoIntegrity: Math.round(this.cargoIntegrity),
-      xpReward: this.activeMission.rewards.xp, // Exact 500 XP
-      coinReward: this.activeMission.rewards.coins, // Exact 1000 Coins
+      xpReward: this.activeMission.rewards.xp,
+      coinReward: this.activeMission.rewards.coins,
       unlockedLevel2: true,
       hasNextLevel: false,
     };
@@ -619,19 +565,41 @@ export class MissionManager {
     this.vehicleRef = vehicle;
     this._updateAttachedCargoMount();
 
-    // Animate friendly NPC waving + glowing ring markers in all modes
     for (const npc of [this.villagerNpc, this.resortNpc]) {
       if (!npc) continue;
-      if (npc.userData.waveArm) {
-        npc.userData.waveArm.rotation.z = -2.2 + Math.sin(elapsed * 4.5) * 0.28;
-      }
-      if (npc.userData.marker) {
-        npc.userData.marker.position.y = 2.25 + Math.sin(elapsed * 3.2) * 0.14;
+      if (npc.userData.waveArm) npc.userData.waveArm.rotation.z = -2.2 + Math.sin(elapsed * 4.5) * 0.28;
+      if (npc.userData.marker) npc.userData.marker.position.y = 2.3 + Math.sin(elapsed * 3.2) * 0.14;
+    }
+
+    // Auto Fuel Refill Stations along the ~19.6 km expedition (Rest Area & Viewpoint repair 50%)
+    const activeCpForSvc = this.getActiveCheckpoint();
+    if (vehicle?.chassisBody && elapsed - this._lastFuelRefillAt > 12) {
+      const vx = vehicle.chassisBody.position.x;
+      const vz = vehicle.chassisBody.position.z;
+      for (let i = 1; i < FUEL_STATIONS.length; i++) {
+        const fs = FUEL_STATIONS[i];
+        if (activeCpForSvc?.autoService && Math.hypot(fs.x - activeCpForSvc.x, fs.z - activeCpForSvc.z) < 25) {
+          continue;
+        }
+        const isPartialBay = i === 2 || i === 3;
+        if (Math.hypot(vx - fs.x, vz - fs.z) < fs.radius && (vehicle.fuelPct < 92 || vehicle.damage > 5)) {
+          vehicle.refuel();
+          const healed = isPartialBay ? Math.round(vehicle.repair(50) || 0) : Math.round(vehicle.repair() || 0);
+          this._lastFuelRefillAt = elapsed;
+          if (this.callbacks.onNpcDialog) {
+            this.callbacks.onNpcDialog({
+              speaker: fs.label,
+              message: isPartialBay
+                ? `Auto-refueled to 100% & repaired ${healed > 0 ? `${healed}%` : 'up to 50%'} damage!`
+                : 'Free fuel & full vehicle tune-up completed!',
+            });
+          }
+          break;
+        }
       }
     }
 
     if (this.status !== 'active' || !this.activeMission) return;
-
     this.elapsedTime += dt;
     this.timeRemaining -= dt;
 
@@ -653,25 +621,24 @@ export class MissionManager {
     const vy = vehicle.chassisBody.position.y;
     const vz = vehicle.chassisBody.position.z;
 
-    // Real physical crossing tracking
+    // Real 180 m Wooden Bridge crossing validation
     if (
-      vx >= WOODEN_BRIDGE.x - 12 &&
-      vx <= WOODEN_BRIDGE.x + 12 &&
-      Math.abs(vz - WOODEN_BRIDGE.z) < 6 &&
-      vy >= WATER_LEVEL + 0.9
+      vx >= WOODEN_BRIDGE.x - WOODEN_BRIDGE.length * 0.45 &&
+      vx <= WOODEN_BRIDGE.x + WOODEN_BRIDGE.length * 0.45 &&
+      Math.abs(vz - WOODEN_BRIDGE.z) < 12 &&
+      vy >= WATER_LEVEL + 2.5
     ) {
       this.crossedBridgeDeck = true;
     }
-    if (vehicle.waterDepth > 0.1 && Math.hypot(vx - (-120), vz - 74) < 18) {
+    if (vehicle.waterDepth > 0.1 && Math.hypot(vx - (-1260), vz - 680) < 42) {
       this.crossedShallowRiver = true;
     }
 
     const cp = this.getActiveCheckpoint();
     if (!cp) return;
 
-    // Animate checkpoint ring / parking beacons
     this.ringMesh.rotation.y = elapsed * 1.45;
-    this.ringMesh.position.y = 4.2 + Math.sin(elapsed * 3.0) * 0.38;
+    this.ringMesh.position.y = 5.5 + Math.sin(elapsed * 3.0) * 0.4;
     this.haloMesh.scale.setScalar(1 + Math.sin(elapsed * 3.6) * 0.08);
     if (this.parkingZoneGroup.visible && this.parkingZoneFillMat) {
       this.parkingZoneFillMat.opacity = 0.2 + Math.sin(elapsed * 4.5) * 0.1;
@@ -681,30 +648,26 @@ export class MissionManager {
     const dz = cp.z - vz;
     this.distanceToNext = Math.hypot(dx, dz);
 
-    // Floating 3D directional arrow + HUD compass relative direction angle
-    this.arrowGroup.position.set(vx, vy + 2.95 + Math.sin(elapsed * 4.2) * 0.12, vz);
+    this.arrowGroup.position.set(vx, vy + 3.0 + Math.sin(elapsed * 4.2) * 0.12, vz);
     const worldAngle = Math.atan2(dx, dz);
     this.arrowGroup.rotation.y = worldAngle;
     const f = vehicle._tempForward;
     const heading = Math.atan2(f.x, f.z);
     this.directionAngleRad = Math.atan2(Math.sin(worldAngle - heading), Math.cos(worldAngle - heading));
 
-    // Mission Progress percentage (0..100%)
-    const totalCps = this.activeMission.checkpoints.length;
-    const basePct = (this.checkpointIndex / totalCps) * 100;
-    const partial = Math.max(0, 1 - this.distanceToNext / 140) * (100 / totalCps);
-    this.progressPct = Math.min(99, Math.round(basePct + partial));
+    // Smooth spline progress percentage (0%..99% across full ~19.6 km road!)
+    const rq = queryRoadAt(vx, vz);
+    this.progressPct = Math.min(99, Math.round(rq.point.t * 100));
 
     this.contextPrompt = null;
 
-    // Special Step 1: Cargo Loading (Player must stop/slow near Villager & Cargo pallet and press E/F/button)
     if (cp.type === 'cargo') {
-      if (this.distanceToNext <= cp.radius + 1.0) {
+      if (this.distanceToNext <= cp.radius + 2.0) {
         this.contextPrompt = {
           kind: 'cargo',
           text:
             vehicle.speedKmh <= 12
-              ? 'Rohan: "Ready to load the Mountain Resort crates!"'
+              ? 'Rohan: "19.6 km mountain delivery ready — load crates!"'
               : 'Slow down near the Village Garage crates to load cargo.',
           actionLabel: vehicle.speedKmh <= 12 ? 'LOAD CARGO [E / F]' : null,
         };
@@ -712,28 +675,15 @@ export class MissionManager {
       return;
     }
 
-    // Special Step 6b: REAL Physical Parking Target Zone Verification (no button skip!)
     if (cp.type === 'parking') {
-      const upright = vehicle._tempForward && vehicle.chassisBody.quaternion
-        ? (() => {
-            const q = vehicle.chassisBody.quaternion;
-            const upY = 1 - 2 * (q.x * q.x + q.z * q.z);
-            return upY > 0.72;
-          })()
-        : true;
+      const q = vehicle.chassisBody.quaternion;
+      const upright = 1 - 2 * (q.x * q.x + q.z * q.z) > 0.72;
       const inZone = this.distanceToNext <= cp.radius;
-      const slowEnough = vehicle.speedKmh <= 5;
-      if (inZone && upright && slowEnough) {
+      if (inZone && upright && vehicle.speedKmh <= 5) {
         this.parkHoldSec += dt;
         const pct = Math.min(100, Math.round((this.parkHoldSec / this.parkRequiredSec) * 100));
-        this.contextPrompt = {
-          kind: 'parking',
-          text: `HOLD BRAKE TO PARK... ${pct}%`,
-          progress: pct,
-        };
-        if (this.parkHoldSec >= this.parkRequiredSec) {
-          this._completeMission();
-        }
+        this.contextPrompt = { kind: 'parking', text: `HOLD BRAKE TO PARK... ${pct}%`, progress: pct };
+        if (this.parkHoldSec >= this.parkRequiredSec) this._completeMission();
       } else {
         this.parkHoldSec = Math.max(0, this.parkHoldSec - dt * 1.5);
         if (inZone) {
@@ -747,34 +697,44 @@ export class MissionManager {
       return;
     }
 
-    // Normal / Bridge / Rest / Viewpoint / River / Resort NPC checkpoints
     if (this.distanceToNext <= cp.radius) {
       if (cp.type === 'bridge' && !this.crossedBridgeDeck) {
-        this.contextPrompt = {
-          kind: 'info',
-          text: 'Drive across the solid Wooden Bridge deck first!',
-        };
+        this.contextPrompt = { kind: 'info', text: 'Drive across the solid 180 m Wooden Bridge deck first!' };
         return;
+      }
+      let serviceInfo = null;
+      if (cp.autoService) {
+        vehicle.refuel();
+        const repairLimit = cp.repairPct ?? 50;
+        const repairedPct = Math.round(vehicle.repair(repairLimit) || 0);
+        this._lastFuelRefillAt = elapsed;
+        serviceInfo = { refueled: true, repairedPct, repairLimit };
       }
       if (cp.type === 'resort_npc' && !this.resortGreeted) {
         this.resortGreeted = true;
         if (this.callbacks.onNpcDialog) {
           this.callbacks.onNpcDialog({
             speaker: 'Ananya · Mountain Resort',
-            message: 'Welcome! You made it with the cargo intact. Pull into the glowing Parking Area right ahead!',
+            message: 'Incredible 19+ km drive! Pull into the glowing Parking Area right ahead!',
           });
         }
       }
       this.checkpointIndex += 1;
       this._positionActiveCheckpoint();
+      const saved = this.saveProgressSnapshot(vehicle, cp.label);
       if (this.callbacks.onCheckpointReached) {
         this.callbacks.onCheckpointReached({
           label: cp.label,
           stage: cp.stage,
+          nextStage: this.stageNumber,
           tutorial: cp.tutorial || null,
           isRestArea: cp.type === 'rest',
+          isViewpoint: cp.type === 'viewpoint',
+          isWaypoint: cp.type === 'waypoint',
+          service: serviceInfo,
+          saved,
           index: this.checkpointIndex,
-          total: totalCps,
+          total: this.activeMission.checkpoints.length,
         });
       }
     }

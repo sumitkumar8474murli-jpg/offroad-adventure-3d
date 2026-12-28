@@ -18,11 +18,11 @@ import './styles.css';
 
 // 5 Graphics Presets: LOW | MEDIUM | HIGH | ULTRA | ULTRA-HIGH (up to 4K-style PC fidelity)
 const GRAPHICS_PROFILES = {
-  low: { pixelRatioMax: 1.0, shadows: false, shadowSize: 512, far: 300, particleDensity: 0.35, anisotropy: 1 },
-  medium: { pixelRatioMax: 1.25, shadows: true, shadowSize: 512, far: 380, particleDensity: 0.6, anisotropy: 2 },
-  high: { pixelRatioMax: 1.5, shadows: true, shadowSize: 1024, far: 460, particleDensity: 0.85, anisotropy: 4 },
-  ultra: { pixelRatioMax: 2.0, shadows: true, shadowSize: 1536, far: 540, particleDensity: 1.0, anisotropy: 8 },
-  ultra_high: { pixelRatioMax: 2.5, shadows: true, shadowSize: 2048, far: 640, particleDensity: 1.0, anisotropy: 16 },
+  low: { pixelRatioMax: 1.0, shadows: false, shadowSize: 512, far: 540, particleDensity: 0.35, anisotropy: 1 },
+  medium: { pixelRatioMax: 1.25, shadows: true, shadowSize: 512, far: 600, particleDensity: 0.6, anisotropy: 2 },
+  high: { pixelRatioMax: 1.5, shadows: true, shadowSize: 1024, far: 660, particleDensity: 0.85, anisotropy: 4 },
+  ultra: { pixelRatioMax: 2.0, shadows: true, shadowSize: 1536, far: 740, particleDensity: 1.0, anisotropy: 8 },
+  ultra_high: { pixelRatioMax: 2.5, shadows: true, shadowSize: 2048, far: 820, particleDensity: 1.0, anisotropy: 16 },
 };
 
 function isMobileDevice() {
@@ -240,12 +240,21 @@ class OffroadGame {
         this.hud.showNpcMessage(dlg.speaker, dlg.message);
       },
       onCheckpointReached: (cp) => {
-        this.soundManager.playChime('coin');
-        const msg = cp.isRestArea
-          ? `Stage ${cp.stage} Checkpoint: Rest Area reached!`
-          : cp.tutorial
-          ? cp.tutorial
-          : `Checkpoint: ${cp.label}`;
+        this.soundManager.playChime(cp.service ? 'upgrade' : 'coin');
+        let msg;
+        if (cp.service?.refueled) {
+          const spot = cp.isViewpoint ? 'Mountain Viewpoint' : 'Forest Rest Area';
+          msg = `${spot}: Refueled 100% & repaired ${cp.service.repairedPct > 0 ? `${cp.service.repairedPct}%` : 'up to 50%'} damage! (Saved)`;
+        } else if (cp.isRestArea) {
+          msg = `Stage ${cp.stage} Checkpoint: Rest Area reached! (Saved)`;
+        } else if (cp.tutorial) {
+          msg = cp.tutorial;
+        } else if (cp.isWaypoint) {
+          msg = `Waypoint: ${cp.label}`;
+        } else {
+          msg = `Checkpoint Saved: ${cp.label}`;
+        }
+        this.hud.syncProfileBadge();
         this.hud.showToast(msg);
       },
       onMissionComplete: (result) => {
@@ -341,6 +350,10 @@ class OffroadGame {
     };
     const handleTogglePause = () => {
       if (this.gameMode === 'playing') {
+        if (this.missionManager.gameMode === 'career' && this.missionManager.status === 'active') {
+          this.missionManager.saveProgressSnapshot(this.jeep);
+          this.hud.syncProfileBadge();
+        }
         this.setGameMode('paused');
         this.hud.openPauseModal();
       } else if (this.gameMode === 'paused') {
@@ -350,14 +363,15 @@ class OffroadGame {
       }
     };
 
-    const launchLevel1 = (showBriefing = true) => {
+    const launchLevel1 = (showBriefing = true, resetSave = true) => {
       this.soundManager.unlock();
       this.playerManager.markCampaignStarted();
-      const def = this.missionManager.startCareerLevel(1);
+      const def = this.missionManager.startCareerLevel(1, { resetSave });
       this.jeep.resetTo(def.startPos.x, def.startPos.z, def.startPos.yaw, def.startFuelPct);
       this.weatherManager.setTimeMode(def.timeMode);
       this.weatherManager.setWeatherMode(def.weatherMode);
       this.cameraManager.snapToVehicle(this.jeep);
+      this.hud.syncProfileBadge();
       if (showBriefing) {
         this.setGameMode('paused');
         this.hud.openBriefingModal(def, () => {
@@ -370,6 +384,32 @@ class OffroadGame {
         this.setGameMode('playing');
         this.hud.showToast('Stage 1: Load cargo inside Village Garage!');
       }
+    };
+
+    const resumeLevel1 = () => {
+      const existing = this.missionManager.getSavedProgress();
+      if (!existing) {
+        launchLevel1(true, true);
+        return;
+      }
+      this.soundManager.unlock();
+      this.playerManager.markCampaignStarted();
+      const { def, saved } = this.missionManager.resumeCareerLevel(1);
+      if (!saved) {
+        launchLevel1(false, false);
+        return;
+      }
+      this.terrain.streamAround(saved.spawnX, saved.spawnZ);
+      this.environmentManager.streamAround(saved.spawnX, saved.spawnZ);
+      this.jeep.resetTo(saved.spawnX, saved.spawnZ, saved.spawnYaw, Math.max(35, saved.fuelPct ?? 100));
+      this.jeep.damage = Math.min(85, Math.max(0, saved.damage ?? 0));
+      this.weatherManager.setTimeMode(def.timeMode);
+      this.weatherManager.setWeatherMode(def.weatherMode);
+      this.cameraManager.snapToVehicle(this.jeep);
+      this.soundManager.playChime('mission_start');
+      this.setGameMode('playing');
+      this.hud.syncProfileBadge();
+      this.hud.showToast(`Resumed Stage ${saved.stage} (${(saved.km || 0).toFixed(1)} km) — ${saved.label}`);
     };
 
     const launchFreeDrive = () => {
@@ -405,8 +445,8 @@ class OffroadGame {
       this.weatherManager,
       {
         onSelectFreeDrive: launchFreeDrive,
-        onSelectCareer: () => launchLevel1(true),
-        onContinueCampaign: () => launchLevel1(false),
+        onSelectCareer: () => launchLevel1(true, true),
+        onContinueCampaign: () => resumeLevel1(),
         onInteract: handleInteract,
         onOpenGarage: () => {
           this.soundManager.unlock();
@@ -417,6 +457,7 @@ class OffroadGame {
         onOpenMenu: () => {
           this.missionManager.startFreeDrive();
           this.jeep.reset(true);
+          this.hud.syncProfileBadge();
           this.setGameMode('menu');
         },
         onCameraCycle: handleCameraCycle,
@@ -648,8 +689,17 @@ class OffroadGame {
     this.sunLight.position.copy(this._vehiclePos).add(this._sunOffset);
 
     this.cameraManager.update(this.jeep, dt, elapsed);
+    // Keep sky dome & starfield centered on camera so players never exit the sky across ~19.5 km!
+    this.skyDome.position.copy(this.camera.position);
+    if (this.weatherManager.stars) this.weatherManager.stars.position.copy(this.camera.position);
     this.weatherManager.update(this.camera.position, dt, elapsed, this._vehiclePos, this.terrain);
-    this.environmentManager.update(dt, elapsed, this.weatherManager.isDark, this.weatherManager.rainIntensity);
+    this.environmentManager.update(
+      dt,
+      elapsed,
+      this.weatherManager.isDark,
+      this.weatherManager.rainIntensity,
+      this._vehiclePos
+    );
 
     if (this.weatherManager.isDark !== this._lastDark) {
       this._lastDark = this.weatherManager.isDark;

@@ -6,6 +6,7 @@ import {
 } from '../graphics/PbrTextures.js';
 import { ModelLoader } from '../graphics/ModelLoader.js';
 import { buildCarDriver, buildSportbikeRider } from '../graphics/DriverCharacter.js';
+import { START_SPAWN } from '../world/Level1WorldData.js';
 
 /**
  * Modular 3D Off-Road Jeep built on Cannon-es RaycastVehicle with working
@@ -92,11 +93,11 @@ export class JeepVehicle {
     this._mudCoinTimer = 0;
     this._isNightLighting = false;
 
-    this._spawnYaw = Math.atan2(14, 4.5);
+    this._spawnYaw = START_SPAWN.yaw;
     this._spawnPos = new THREE.Vector3(
-      -168.5,
-      this.terrain.getHeightAt(-168.5, -156.0) + Math.abs(this._mountBaseY) + 0.14,
-      -156.0
+      START_SPAWN.x,
+      this.terrain.getHeightAt(START_SPAWN.x, START_SPAWN.z) + Math.abs(this._mountBaseY) + 0.14,
+      START_SPAWN.z
     );
     this._tempVec = new THREE.Vector3();
     this._tempVec2 = new THREE.Vector3();
@@ -587,8 +588,16 @@ export class JeepVehicle {
     this.outOfFuel = false;
   }
 
-  repair() {
-    this.damage = 0;
+  repair(amountPct = null) {
+    if (amountPct === null || amountPct === undefined) {
+      const healed = this.damage;
+      this.damage = 0;
+      return healed;
+    }
+    const amt = Math.max(0, Number(amountPct) || 0);
+    const healed = Math.min(this.damage, amt);
+    this.damage = Math.max(0, this.damage - amt);
+    return healed;
   }
 
   resetRun() {
@@ -761,6 +770,7 @@ export class JeepVehicle {
   reset(toSpawn = true) {
     const targetX = toSpawn ? this._spawnPos.x : this.chassisBody.position.x;
     const targetZ = toSpawn ? this._spawnPos.z : this.chassisBody.position.z;
+    if (this.terrain.streamAround) this.terrain.streamAround(targetX, targetZ);
     const groundY = this.terrain.getHeightAt(targetX, targetZ);
     const spawnY = groundY + Math.abs(this._mountBaseY) + 0.14;
 
@@ -798,6 +808,7 @@ export class JeepVehicle {
    * Spawns the Jeep cleanly at an exact world coordinate and heading for Career/Challenge missions.
    */
   resetTo(x, z, yaw = 0, fuelPct = 100) {
+    if (this.terrain.streamAround) this.terrain.streamAround(x, z);
     const groundY = this.terrain.getHeightAt(x, z);
     const spawnY = groundY + Math.abs(this._mountBaseY) + 0.14;
     this.chassisBody.position.set(x, spawnY, z);
@@ -988,10 +999,10 @@ export class JeepVehicle {
       v.z *= damp;
     }
 
-    // Fuel consumption (drains faster on throttle & in deep mud; reduced by Fuel Tank upgrades)
-    const fuelBurnBase = 0.22; // gentle idle sip
-    const throttleBurn = (input.throttle > 0.01 ? 1.85 : input.brake > 0.01 && this.isReversing ? 1.35 : 0);
-    const mudBurn = this.mudFactor > 0.25 && totalSpeedMs > 1.0 ? 0.55 : 0;
+    // Fuel consumption calibrated for ~19.5 km mountain expedition (~5-6 min per tank; refill stations along route!)
+    const fuelBurnBase = 0.032; // gentle idle sip
+    const throttleBurn = (input.throttle > 0.01 ? 0.26 : input.brake > 0.01 && this.isReversing ? 0.2 : 0);
+    const mudBurn = this.mudFactor > 0.25 && totalSpeedMs > 1.0 ? 0.14 : 0;
     this.fuel = Math.max(0, this.fuel - (fuelBurnBase + throttleBurn + mudBurn) * this.stats.fuelEfficiency * dt);
     this.fuelPct = Math.round((this.fuel / this.stats.fuelCapacity) * 100);
     this.outOfFuel = this.fuel <= 0.05;

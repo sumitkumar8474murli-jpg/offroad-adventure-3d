@@ -1,5 +1,5 @@
 import { MUD_PATCHES, getWaterChannelFactor } from '../physics/Terrain.js';
-import { ROAD_POINTS, LEVEL1_LOCATIONS, NPC_SPOTS } from '../world/Level1WorldData.js';
+import { ROAD_POINTS, LEVEL1_LOCATIONS, FUEL_STATIONS, WOODEN_BRIDGE } from '../world/Level1WorldData.js';
 import { VEHICLE_MODELS, PAINT_COLORS, WHEEL_STYLES, UPGRADE_DEFS } from '../garage/GarageManager.js';
 import { CAREER_LEVELS, FREE_DRIVE_DEF } from '../missions/MissionManager.js';
 
@@ -88,9 +88,7 @@ export class HudManager {
     this._lastCpText = '';
     this._toastTimer = null;
 
-    this._minimapStatic = null;
     this._render();
-    this._initMinimapStaticLayer();
     this._bindEvents();
     this._bindVirtualWheel();
     this._syncAudioControls();
@@ -623,93 +621,6 @@ export class HudManager {
     this.minimapCtx = this.minimapCanvas.getContext('2d');
   }
 
-  _initMinimapStaticLayer() {
-    const size = 144;
-    const off = document.createElement('canvas');
-    off.width = size;
-    off.height = size;
-    const ctx = off.getContext('2d');
-    const worldSize = this.terrain.size;
-    const half = worldSize / 2;
-
-    const toMap = (wx, wz) => [
-      ((half - wx) / worldSize) * size,
-      ((half - wz) / worldSize) * size,
-    ];
-
-    const step = 4;
-    for (let px = 0; px < size; px += step) {
-      for (let py = 0; py < size; py += step) {
-        const wx = half - (px / size) * worldSize;
-        const wz = half - (py / size) * worldSize;
-        const water = getWaterChannelFactor(wx, wz);
-
-        let col = '#4a6b39';
-        if (wz > 30) col = '#657a55';
-        if (wz > 95) col = '#7a756c';
-        if (wx > 30 && wz < 10) col = '#2c572e';
-        if (wx < -115 && wz > -68 && wz < 5) col = '#4e7942';
-        if (water > 0.22) col = '#2994b8';
-
-        ctx.fillStyle = col;
-        ctx.fillRect(px, py, step, step);
-      }
-    }
-
-    // Draw muddy patches
-    for (const p of MUD_PATCHES) {
-      const [mx, my] = toMap(p.x, p.z);
-      ctx.save();
-      ctx.translate(mx, my);
-      ctx.rotate(p.rotation);
-      ctx.fillStyle = 'rgba(72, 46, 22, 0.9)';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, (p.rx / worldSize) * size * 1.4, (p.rz / worldSize) * size * 1.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Draw continuous connected 15-location spline road
-    ctx.strokeStyle = '#d1b68e';
-    ctx.lineWidth = 2.8;
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ROAD_POINTS.forEach((pt, idx) => {
-      const [mx, my] = toMap(pt.x, pt.z);
-      if (idx === 0) ctx.moveTo(mx, my);
-      else ctx.lineTo(mx, my);
-    });
-    ctx.stroke();
-
-    // Wooden bridge highlight
-    if (this.environmentManager) {
-      for (const b of this.environmentManager.bridges) {
-        const [mx, my] = toMap(b.x, b.z);
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(b.yaw);
-        ctx.fillStyle = '#d4a373';
-        ctx.fillRect(-2.5, -5, 5, 10);
-        ctx.restore();
-      }
-    }
-
-    // Subtle dots for all 15 named locations
-    for (const loc of LEVEL1_LOCATIONS) {
-      const [mx, my] = toMap(loc.x, loc.z);
-      ctx.fillStyle = loc.id === 1 ? '#38bdf8' : loc.id === 15 ? '#34d399' : '#fde68a';
-      ctx.beginPath();
-      ctx.arc(mx, my, loc.id === 1 || loc.id === 15 ? 2.8 : 1.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(2, 2, size - 4, size - 4);
-    this._minimapStatic = off;
-  }
-
   _bindVirtualWheel() {
     const wheel = this.elVirtualWheel;
     if (!wheel) return;
@@ -1175,7 +1086,19 @@ export class HudManager {
 
   openModeModal() {
     const p = this.playerManager.getSummary();
+    const saved = this.missionManager?.getSavedProgress?.();
     this.elModeContent.innerHTML = `
+      ${saved ? `
+        <div class="mode-section-label">SAVED CHECKPOINT</div>
+        <div class="mode-alt-grid" style="margin-bottom:10px">
+          <button type="button" id="btn-mode-resume" class="mode-card">
+            <div class="mode-card-top">
+              <div><strong>Continue Level 1 · Stage ${saved.stage}/6 (${(saved.km || 0).toFixed(1)} km)</strong><small>Last reached: ${saved.label}</small></div>
+              <span class="mode-badge">RESUME</span>
+            </div>
+          </button>
+        </div>
+      ` : ''}
       <div class="mode-section-label">CAMPAIGN LEVELS</div>
       <div class="career-grid">
         ${CAREER_LEVELS.map((lvl) => {
@@ -1186,7 +1109,7 @@ export class HudManager {
           return `
             <button type="button" class="mode-card ${unlocked ? '' : 'is-locked'} ${completed ? 'is-done' : ''}" data-career-level="${lvl.level}" ${unlocked ? '' : 'disabled'}>
               <div class="mode-card-top">
-                <div><strong>Level ${lvl.level} – ${lvl.title}</strong><small>${lvl.subtitle}</small></div>
+                <div><strong>Level ${lvl.level} – ${lvl.title}</strong><small>${lvl.level === 1 && saved ? 'Starts fresh from Stage 1' : lvl.subtitle}</small></div>
                 <span class="mode-badge ${completed ? 'is-done' : unlocked ? '' : 'is-locked'}">${badge}</span>
               </div>
               <div class="mode-card-meta">
@@ -1213,6 +1136,14 @@ export class HudManager {
       </div>
     `;
 
+    const resumeBtn = this.elModeContent.querySelector('#btn-mode-resume');
+    if (resumeBtn) {
+      resumeBtn.addEventListener('click', () => {
+        this.soundManager.playChime('click');
+        if (this.elModeDialog.open) this.elModeDialog.close();
+        if (this.callbacks.onContinueCampaign) this.callbacks.onContinueCampaign();
+      });
+    }
     for (const btn of this.elModeContent.querySelectorAll('[data-career-level]')) {
       btn.addEventListener('click', () => {
         const lvl = Number(btn.dataset.careerLevel);
@@ -1303,13 +1234,28 @@ export class HudManager {
         </div>
       `;
 
-    this.elResultActions.innerHTML = `
+    const saved = !isWin ? this.missionManager?.getSavedProgress?.() : null;
+    this.elResultActions.innerHTML = saved
+      ? `
+      <button id="btn-result-resume" type="button" class="menu-btn menu-btn-primary">Resume Stage ${saved.stage} (${(saved.km || 0).toFixed(1)} km)</button>
+      <button id="btn-result-retry" type="button" class="menu-btn">Restart Stage 1</button>
+      <button id="btn-result-modes" type="button" class="menu-btn">Level Select</button>
+      <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
+    `
+      : `
       <button id="btn-result-retry" type="button" class="menu-btn menu-btn-primary">${isWin ? 'Play Again' : 'Retry Level 1'}</button>
       <button id="btn-result-modes" type="button" class="menu-btn">Level Select</button>
       <button id="btn-result-menu" type="button" class="menu-btn menu-btn-subtle">Main Menu</button>
     `;
 
     const closeRes = () => { if (this.elResultDialog.open) this.elResultDialog.close(); };
+    const resumeBtn = this.elResultActions.querySelector('#btn-result-resume');
+    if (resumeBtn) {
+      resumeBtn.addEventListener('click', () => {
+        closeRes();
+        if (this.callbacks.onContinueCampaign) this.callbacks.onContinueCampaign();
+      });
+    }
     this.elResultActions.querySelector('#btn-result-retry').addEventListener('click', () => {
       closeRes();
       if (this.callbacks.onRestartRun) this.callbacks.onRestartRun();
@@ -1331,7 +1277,16 @@ export class HudManager {
     if (this.elMenuPlayerLvl) this.elMenuPlayerLvl.textContent = String(p.level);
     if (this.elMenuPlayerName) this.elMenuPlayerName.textContent = p.name;
     if (this.btnMenuContinue) {
-      this.btnMenuContinue.style.display = p.hasPlayedCampaign ? 'block' : 'none';
+      const saved = this.missionManager?.getSavedProgress?.();
+      if (saved) {
+        this.btnMenuContinue.style.display = 'block';
+        const span = this.btnMenuContinue.querySelector('span');
+        if (span) {
+          span.textContent = `CONTINUE · STAGE ${saved.stage} (${(saved.km || 0).toFixed(1)} km)`;
+        }
+      } else {
+        this.btnMenuContinue.style.display = 'none';
+      }
     }
   }
 
@@ -1662,61 +1617,149 @@ export class HudManager {
   }
 
   _drawMinimap(vehicle) {
-    if (!this._minimapStatic || !this.minimapCtx) return;
+    if (!this.minimapCtx) return;
     const ctx = this.minimapCtx;
     const size = 144;
-    const worldSize = this.terrain.size;
-    const half = worldSize / 2;
-
-    ctx.drawImage(this._minimapStatic, 0, 0);
+    const cx = size * 0.5;
+    const cy = size * 0.5;
+    const radarRange = 460; // 920m diameter zoomed cleanly for hairpin turns & bridge visibility!
+    const scale = (size * 0.5) / radarRange;
 
     const px = vehicle.chassisBody.position.x;
     const pz = vehicle.chassisBody.position.z;
-    const mx = ((half - px) / worldSize) * size;
-    const my = ((half - pz) / worldSize) * size;
+    const toRadar = (wx, wz) => [cx + (px - wx) * scale, cy + (pz - wz) * scale];
 
+    // Deep forest-valley radar base
+    ctx.fillStyle = '#243526';
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle radar grid rings
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.25, 0, Math.PI * 2);
+    ctx.arc(cx, cy, size * 0.44, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Flowing water & mud patches nearby
+    for (let x = Math.floor((px - radarRange) / 55) * 55; x <= px + radarRange; x += 55) {
+      for (let z = Math.floor((pz - radarRange) / 55) * 55; z <= pz + radarRange; z += 55) {
+        if (getWaterChannelFactor(x, z) > 0.25) {
+          const [rx, ry] = toRadar(x, z);
+          ctx.fillStyle = 'rgba(41, 148, 184, 0.55)';
+          ctx.fillRect(rx - 55 * scale * 0.5, ry - 55 * scale * 0.5, 55 * scale + 1, 55 * scale + 1);
+        }
+      }
+    }
+    ctx.fillStyle = 'rgba(92, 56, 26, 0.85)';
+    for (const m of MUD_PATCHES) {
+      if (Math.abs(m.x - px) > radarRange + 25 || Math.abs(m.z - pz) > radarRange + 25) continue;
+      const [rx, ry] = toRadar(m.x, m.z);
+      ctx.beginPath();
+      ctx.arc(rx, ry, Math.max(2.5, m.rx * scale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Continuous winding ~19.5 km spline road slice inside radar range
+    ctx.strokeStyle = '#d4b88d';
+    ctx.lineWidth = 3.2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    let drawing = false;
+    for (let i = 0; i < ROAD_POINTS.length; i += 2) {
+      const pt = ROAD_POINTS[i];
+      if (Math.abs(pt.x - px) < radarRange + 40 && Math.abs(pt.z - pz) < radarRange + 40) {
+        const [rx, ry] = toRadar(pt.x, pt.z);
+        if (!drawing) { ctx.moveTo(rx, ry); drawing = true; }
+        else ctx.lineTo(rx, ry);
+      } else {
+        drawing = false;
+      }
+    }
+    ctx.stroke();
+
+    // Wooden Bridge bar when nearby
+    if (Math.abs(WOODEN_BRIDGE.x - px) < radarRange + 90 && Math.abs(WOODEN_BRIDGE.z - pz) < radarRange + 90) {
+      const [bx, by] = toRadar(WOODEN_BRIDGE.x, WOODEN_BRIDGE.z);
+      ctx.fillStyle = '#e5a454';
+      ctx.fillRect(bx - (WOODEN_BRIDGE.length * scale) * 0.5, by - 3, WOODEN_BRIDGE.length * scale, 6);
+    }
+
+    // Free Fuel Refill Outposts (red dots)
+    for (const fs of FUEL_STATIONS) {
+      if (Math.abs(fs.x - px) > radarRange || Math.abs(fs.z - pz) > radarRange) continue;
+      const [fx, fy] = toRadar(fs.x, fs.z);
+      ctx.fillStyle = '#f87171';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Named landmark dots when nearby
+    for (const loc of LEVEL1_LOCATIONS) {
+      if (Math.abs(loc.x - px) > radarRange || Math.abs(loc.z - pz) > radarRange) continue;
+      const [lx, ly] = toRadar(loc.x, loc.z);
+      ctx.fillStyle = loc.id === 1 ? '#38bdf8' : loc.id === 15 ? '#34d399' : '#fef08a';
+      ctx.beginPath();
+      ctx.arc(lx, ly, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Active checkpoint indicator (clamped to radar edge if far away so you always see direction!)
     const cp = this.missionManager?.getActiveCheckpoint();
     if (cp) {
-      const cx = ((half - cp.x) / worldSize) * size;
-      const cy = ((half - cp.z) / worldSize) * size;
-
+      let [tx, ty] = toRadar(cp.x, cp.z);
+      const dx = tx - cx;
+      const dy = ty - cy;
+      const d = Math.hypot(dx, dy);
+      const maxR = size * 0.44;
+      if (d > maxR) {
+        tx = cx + (dx / d) * maxR;
+        ty = cy + (dy / d) * maxR;
+      }
       ctx.save();
-      ctx.strokeStyle = cp.isFinal ? 'rgba(52, 211, 153, 0.85)' : 'rgba(251, 191, 36, 0.85)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = cp.isFinal ? 'rgba(52,211,153,0.75)' : 'rgba(251,191,36,0.75)';
+      ctx.lineWidth = 1.4;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.moveTo(mx, my);
-      ctx.lineTo(cx, cy);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(tx, ty);
       ctx.stroke();
       ctx.restore();
 
       ctx.fillStyle = cp.isFinal ? '#34d399' : '#fbbf24';
-      ctx.strokeStyle = '#111827';
+      ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(cx, cy, 4.8, 0, Math.PI * 2);
+      ctx.arc(tx, ty, 4.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
+    // Player heading triangle at exact radar center
     const f = vehicle._tempForward;
     const angle = Math.atan2(-f.x, -f.z);
-
     ctx.save();
-    ctx.translate(mx, my);
+    ctx.translate(cx, cy);
     ctx.rotate(angle);
     ctx.fillStyle = '#fffaf3';
     ctx.strokeStyle = '#d96c1f';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(0, -6);
-    ctx.lineTo(4.5, 5);
+    ctx.moveTo(0, -6.5);
+    ctx.lineTo(4.6, 5);
     ctx.lineTo(0, 2.5);
-    ctx.lineTo(-4.5, 5);
+    ctx.lineTo(-4.6, 5);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+
+    // Clean frame border
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, size - 2, size - 2);
   }
 
   update(vehicle) {

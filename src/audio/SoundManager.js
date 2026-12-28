@@ -316,11 +316,11 @@ export class SoundManager {
     if (this.waterGain && vehicle?.chassisBody) {
       const px = vehicle.chassisBody.position.x;
       const pz = vehicle.chassisBody.position.z;
-      const dBridge = Math.hypot(px - 10, pz + 115);
-      const dWf = Math.hypot(px - 16, pz + 166);
-      const dFord = Math.hypot(px + 120, pz - 74);
-      const closest = Math.min(dBridge, dWf * 0.8, dFord);
-      const prox = Math.max(0, 1 - closest / 58);
+      const dBridge = Math.hypot(px - 920, pz + 1360);
+      const dWf = Math.hypot(px - 965, pz + 1720);
+      const dFord = Math.hypot(px + 1260, pz - 680);
+      const closest = Math.min(dBridge, dWf * 0.7, dFord);
+      const prox = Math.max(0, 1 - closest / 220);
       this.waterGain.gain.setTargetAtTime(prox * prox * 0.09, now, 0.25);
     }
 
